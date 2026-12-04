@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -62,12 +61,16 @@ h1{font-family:var(--serif);font-weight:900;font-size:clamp(2.3rem,7.4vw,4.6rem)
 .glow.b{background:linear-gradient(100deg,var(--blue),var(--purple));-webkit-background-clip:text;background-clip:text;filter:drop-shadow(0 0 18px rgba(63,169,245,.4))}
 .lead{margin-top:22px;max-width:46ch;color:var(--mute);font-size:1.08rem}
 .cta{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:32px}
-.btn{display:inline-flex;align-items:center;gap:8px;padding:13px 24px;border-radius:999px;text-decoration:none;font-weight:700;font-size:.98rem;
-  border:1px solid var(--line);background:rgba(255,255,255,.03);transition:transform .25s,box-shadow .25s,border-color .25s}
-.btn:hover{transform:scale(1.05);border-color:var(--blue);box-shadow:0 0 24px rgba(63,169,245,.35)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:13px 24px;border-radius:999px;text-decoration:none;font-weight:700;font-size:.98rem;
+  border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--text);cursor:pointer;font-family:var(--sans);
+  transition:transform .25s,box-shadow .25s,border-color .25s,opacity .2s}
+.btn:hover:not(:disabled){transform:scale(1.04);border-color:var(--blue);box-shadow:0 0 24px rgba(63,169,245,.35)}
+.btn:disabled{opacity:.55;cursor:not-allowed}
 .btn.primary{color:#fff;border-color:rgba(255,255,255,.55);background:linear-gradient(135deg,var(--pink),#ff3d81);
   box-shadow:0 0 0 4px rgba(255,94,151,.14),0 0 34px rgba(255,94,151,.55)}
-.btn.primary:hover{border-color:#fff;box-shadow:0 0 0 6px rgba(255,94,151,.2),0 0 54px rgba(255,94,151,.8)}
+.btn.primary:hover:not(:disabled){border-color:#fff;box-shadow:0 0 0 6px rgba(255,94,151,.2),0 0 54px rgba(255,94,151,.8)}
+.btn.save{color:#06130b;border-color:rgba(74,222,128,.7);background:linear-gradient(135deg,#4ade80,#22c55e);
+  box-shadow:0 0 24px rgba(74,222,128,.35)}
 .prompt{font-family:var(--mono);font-size:.9rem;color:var(--green);display:flex;align-items:center;gap:6px}
 .prompt .cur{display:inline-block;width:9px;height:1.05em;background:var(--green);box-shadow:0 0 10px var(--green);animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
@@ -113,6 +116,35 @@ h2{font-family:var(--serif);font-weight:900;font-size:clamp(1.8rem,5vw,2.6rem);m
 .card h3{font-family:var(--serif);font-size:1.25rem;margin-bottom:8px}
 .card p{color:var(--mute);font-size:.95rem}
 
+/* media downloader */
+.dl-box{padding:28px;border:1px solid var(--line);border-radius:22px;background:var(--glass);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  box-shadow:0 0 0 1px rgba(63,169,245,.12),0 24px 60px -28px rgba(255,94,151,.28)}
+.dl-tabs{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px}
+.tab-btn{font-family:var(--mono);font-size:.82rem;padding:8px 16px;border-radius:999px;border:1px solid var(--line);
+  background:rgba(10,14,40,.65);color:var(--mute);cursor:pointer;transition:.2s}
+.tab-btn.active{color:#fff;border-color:var(--pink);background:rgba(255,94,151,.18);box-shadow:0 0 18px rgba(255,94,151,.35)}
+.dl-form{display:grid;grid-template-columns:1fr auto;gap:12px}
+.dl-input{width:100%;padding:14px 18px;border-radius:14px;border:1px solid var(--line);background:rgba(5,7,20,.78);
+  color:var(--text);font-family:var(--mono);font-size:.9rem}
+.dl-input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(63,169,245,.2)}
+.dl-meta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;
+  font-family:var(--mono);font-size:.8rem;color:var(--mute)}
+.dl-api-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dl-api-input{padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:rgba(5,7,20,.65);
+  color:var(--text);font-family:var(--mono);font-size:.76rem;width:240px}
+.dl-status{margin-top:16px;padding:12px 16px;border-radius:12px;font-family:var(--mono);font-size:.82rem;
+  background:rgba(5,7,20,.7);border:1px solid var(--line);color:var(--mute);display:none}
+.dl-status.show{display:block}
+.dl-status.err{border-color:rgba(255,94,151,.6);color:#ff9cbc}
+.dl-status.ok{border-color:rgba(74,222,128,.55);color:#86efac}
+.dl-result{margin-top:20px;padding:20px;border-radius:16px;border:1px solid var(--line);background:rgba(5,7,20,.75);display:none}
+.dl-result.show{display:block;animation:pop .25s ease both}
+.dl-result-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;margin-bottom:14px}
+.dl-title{font-weight:700;font-size:1.05rem}
+.dl-sub{font-family:var(--mono);font-size:.78rem;color:var(--mute)}
+.dl-player audio,.dl-player video{width:100%;max-height:420px;border-radius:12px;background:#000;margin-top:6px}
+
 /* terminal rail */
 .rail{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;padding:6px 2px 20px;margin:0 -22px 30px;padding-inline:22px;scrollbar-width:thin;scrollbar-color:var(--pink) transparent}
 .term{flex:0 0 min(88%,430px);scroll-snap-align:center;border-radius:14px;overflow:hidden;background:rgba(5,7,20,.72);
@@ -137,41 +169,12 @@ h2{font-family:var(--serif);font-weight:900;font-size:clamp(1.8rem,5vw,2.6rem);m
 .link:hover{transform:translateY(-4px);border-color:var(--blue);box-shadow:0 0 28px -4px rgba(63,169,245,.5)}
 .link small{display:block;color:var(--mute);font-family:var(--mono);font-size:.78rem}
 .link b{font-size:1.1rem;word-break:break-all}
-
-/* ===== OSINT lookup ===== */
-.osint{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start}
-.osint-form{padding:26px;border:1px solid var(--line);border-radius:18px;background:var(--glass);
-  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
-.osint-form label{display:block;font-family:var(--mono);font-size:.8rem;color:var(--mute);margin-bottom:10px}
-.osint-row{display:flex;gap:10px;flex-wrap:wrap}
-.osint-row input{flex:1;min-width:0;padding:12px 14px;border-radius:12px;border:1px solid var(--line);
-  background:rgba(5,7,20,.6);color:var(--text);font-family:var(--mono);font-size:1rem;outline:none;transition:border-color .2s,box-shadow .2s}
-.osint-row input:focus{border-color:var(--pink);box-shadow:0 0 18px rgba(255,94,151,.35)}
-.osint-row button{padding:12px 22px;border-radius:12px;font-family:var(--sans);font-weight:700;font-size:.95rem;color:#fff;cursor:pointer;
-  border:1px solid rgba(255,255,255,.55);background:linear-gradient(135deg,var(--pink),#ff3d81);
-  box-shadow:0 0 0 4px rgba(255,94,151,.14),0 0 28px rgba(255,94,151,.5);transition:transform .2s,box-shadow .25s}
-.osint-row button:hover{transform:scale(1.03);box-shadow:0 0 0 6px rgba(255,94,151,.2),0 0 46px rgba(255,94,151,.75)}
-.osint-row button:active{transform:scale(.98)}
-.osint-note{margin-top:12px;font-size:.82rem;color:var(--mute);font-family:var(--mono)}
-.osint-out{padding:26px;border:1px solid var(--line);border-radius:18px;background:var(--glass);
-  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);min-height:220px}
-.osint-status{font-family:var(--mono);font-size:.85rem;color:var(--mute);margin-bottom:16px;min-height:1.4em;line-height:1.5}
-.osint-status.ok{color:var(--green)}.osint-status.bad{color:var(--pink)}
-.osint-grid{display:grid;grid-template-columns:auto 1fr;gap:10px 16px;font-size:.95rem}
-.osint-grid dt{color:var(--mute);font-family:var(--mono);font-size:.82rem;align-self:center}
-.osint-grid dd{color:var(--text);font-weight:500;word-break:break-word}
-.osint-grid dd .pill{font-family:var(--mono);font-size:.78rem;padding:2px 9px;border-radius:999px;
-  border:1px solid var(--line);background:rgba(63,169,245,.12);color:var(--blue)}
-.osint-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
-.osint-actions a{font-family:var(--mono);font-size:.8rem;padding:8px 14px;border-radius:999px;
-  border:1px solid var(--line);text-decoration:none;color:var(--mute);transition:color .2s,border-color .2s,box-shadow .2s}
-.osint-actions a:hover{color:#fff;border-color:var(--blue);box-shadow:0 0 16px rgba(63,169,245,.35)}
-
 footer{padding:40px 22px calc(50px + env(safe-area-inset-bottom,0px));text-align:center;color:var(--mute);font-size:.9rem;border-top:1px solid var(--line);font-family:var(--mono)}
 
 @media(max-width:860px){
   .hero{grid-template-columns:1fr;gap:40px;padding:120px 0 64px}
-  .about,.builds,.links,.osint{grid-template-columns:1fr}
+  .about,.builds,.links{grid-template-columns:1fr}
+  .dl-form{grid-template-columns:1fr}
   section{padding:56px 0}
 }
 @media(max-width:520px){
@@ -179,17 +182,14 @@ footer{padding:40px 22px calc(50px + env(safe-area-inset-bottom,0px));text-align
   header{padding:0 10px}
   nav{padding:8px 10px}
   nav ul{gap:0}
-  nav ul a{padding:6px 7px;font-size:.7rem}
+  nav ul a{padding:6px 6px;font-size:.66rem}
   .logo{font-size:1.1rem}
   .cta{gap:12px}.btn{padding:12px 20px}
   .rail{margin:0 -18px 28px;padding-inline:18px}
-  .demo{padding:24px}
-  .osint-row button{width:100%}
+  .demo,.dl-box{padding:20px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
 </style>
-<!-- Library loaded in HEAD to ensure it's fully available before DOM parsing finishes -->
-<script src="https://cdn.jsdelivr.net/npm/libphonenumber-js@1.11.17/bundle/libphonenumber-js.min.js"></script>
 </head>
 <body>
 <canvas id="petals" aria-hidden="true"></canvas>
@@ -200,8 +200,8 @@ footer{padding:40px 22px calc(50px + env(safe-area-inset-bottom,0px));text-align
     <ul>
       <li><a href="#about">About</a></li>
       <li><a href="#builds">Builds</a></li>
+      <li><a href="#downloader">Downloader</a></li>
       <li><a href="#bots">Bots</a></li>
-      <li><a href="#lookup">Lookup</a></li>
       <li><a href="#contact">Contact</a></li>
     </ul>
   </nav>
@@ -214,7 +214,7 @@ footer{padding:40px 22px calc(50px + env(safe-area-inset-bottom,0px));text-align
       <h1><span class="glow">Vibe coder</span> and prompt engineer who ships <span class="glow b">Telegram bots.</span></h1>
       <p class="lead">I turn ideas into working Python scripts and bots: trading analysis, media downloaders and more. Talk to a bot and see.</p>
       <div class="cta">
-        <a class="btn primary" href="https://t.me/SN_Telegram_bots_Stores/214" target="_blank" rel="noopener">🤖 See my bots</a>
+        <a class="btn primary" href="#downloader">⚡ Media Downloader</a>
         <a class="btn" href="https://t.me/Known_Samurai" target="_blank" rel="noopener">Message me on Telegram</a>
         <span class="prompt" aria-hidden="true">&gt;_<span class="cur"></span></span>
       </div>
@@ -247,6 +247,49 @@ footer{padding:40px 22px calc(50px + env(safe-area-inset-bottom,0px));text-align
     </div>
   </section>
 
+  <section id="downloader">
+    <h2>Media downloader</h2>
+    <div class="dl-box">
+      <div class="dl-tabs" role="tablist" aria-label="Media type">
+        <button class="tab-btn active" type="button" data-mode="audio">🎵 YouTube Music (MP3)</button>
+        <button class="tab-btn" type="button" data-mode="reel">🎞️ Instagram Reel (MP4)</button>
+      </div>
+
+      <form class="dl-form" id="dlForm">
+        <input
+          class="dl-input"
+          id="dlUrl"
+          type="url"
+          required
+          placeholder="Paste YouTube / YT Music URL or Instagram Reel URL..."
+          aria-label="Media URL"
+        >
+        <button class="btn primary" id="dlSubmit" type="submit">Fetch &amp; Prepare</button>
+      </form>
+
+      <div class="dl-meta">
+        <span id="dlHint">Mode: Extract audio via yt-dlp + convert to MP3 with ffmpeg</span>
+        <div class="dl-api-row">
+          <label for="apiBase">Backend:</label>
+          <input class="dl-api-input" id="apiBase" type="text" value="http://localhost:8000" aria-label="Backend API base URL">
+        </div>
+      </div>
+
+      <div class="dl-status" id="dlStatus" role="status" aria-live="polite"></div>
+
+      <div class="dl-result" id="dlResult">
+        <div class="dl-result-head">
+          <div>
+            <div class="dl-title" id="dlTitle">Track / Reel Title</div>
+            <div class="dl-sub" id="dlInfo">Ready</div>
+          </div>
+          <a class="btn save" id="dlSaveBtn" href="#" download>💾 Save Download</a>
+        </div>
+        <div class="dl-player" id="dlPlayer"></div>
+      </div>
+    </div>
+  </section>
+
   <section id="bots">
     <h2>Bot demos</h2>
     <div class="rail" aria-label="Active projects terminals">
@@ -263,28 +306,6 @@ footer{padding:40px 22px calc(50px + env(safe-area-inset-bottom,0px));text-align
         <p>My bot store channel lists the bots I’ve created, with links to open each one.</p>
       </div>
       <a class="btn primary" href="https://t.me/SN_Telegram_bots_Stores/214" target="_blank" rel="noopener">Open bot store</a>
-    </div>
-  </section>
-
-  <section id="lookup">
-    <h2>Phone lookup</h2>
-    <div class="osint">
-      <form class="osint-form" id="osintForm" autocomplete="off">
-        <label for="num">Enter a phone number</label>
-        <div class="osint-row">
-          <input id="num" name="num" type="tel" inputmode="tel"
-                 placeholder="+91 98765 43210" required
-                 pattern="^\+?[0-9\s\-().]{6,20}$">
-          <button type="submit">Look up</button>
-        </div>
-        <p class="osint-note">Carrier prefix, region, line type and timezone via libphonenumber. No API key — runs client-side.</p>
-      </form>
-
-      <div class="osint-out" id="osintOut">
-        <div class="osint-status" id="osintStatus">Waiting for a number…</div>
-        <dl class="osint-grid" id="osintGrid"></dl>
-        <div class="osint-actions" id="osintActions"></div>
-      </div>
     </div>
   </section>
 
@@ -331,6 +352,127 @@ function add(t,h){const d=document.createElement('div');d.className='m '+t;d.inn
   }
 })();
 
+/* media downloader client */
+(function(){
+  let mode = 'audio';
+  let currentBlobUrl = null;
+
+  const tabs = document.querySelectorAll('.tab-btn');
+  const form = document.getElementById('dlForm');
+  const urlInput = document.getElementById('dlUrl');
+  const apiInput = document.getElementById('apiBase');
+  const submitBtn = document.getElementById('dlSubmit');
+  const hint = document.getElementById('dlHint');
+  const statusEl = document.getElementById('dlStatus');
+  const resultEl = document.getElementById('dlResult');
+  const titleEl = document.getElementById('dlTitle');
+  const infoEl = document.getElementById('dlInfo');
+  const saveBtn = document.getElementById('dlSaveBtn');
+  const playerEl = document.getElementById('dlPlayer');
+
+  // If hosted on same origin as API, default to same origin
+  if (location.protocol !== 'file:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+    apiInput.value = location.origin;
+  }
+
+  tabs.forEach(btn => {
+    btn.addEventListener('click', () => {
+      tabs.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      mode = btn.dataset.mode;
+      if (mode === 'audio') {
+        hint.textContent = 'Mode: Extract audio via yt-dlp + convert to MP3 with ffmpeg';
+        urlInput.placeholder = 'Paste YouTube / YT Music URL (e.g. https://music.youtube.com/watch?v=...)';
+      } else {
+        hint.textContent = 'Mode: Download Instagram Reel via yt-dlp + ensure H.264/AAC MP4 via ffmpeg';
+        urlInput.placeholder = 'Paste Instagram Reel URL (e.g. https://www.instagram.com/reel/...)';
+      }
+    });
+  });
+
+  function setStatus(msg, type = '') {
+    statusEl.textContent = msg;
+    statusEl.className = 'dl-status show' + (type ? ' ' + type : '');
+  }
+
+  function parseFilename(disposition, fallback) {
+    if (!disposition) return fallback;
+    const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';\n]+)["']?/i);
+    return match ? decodeURIComponent(match[1]) : fallback;
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const url = urlInput.value.trim();
+    const base = apiInput.value.trim().replace(/\/+$/, '');
+    if (!url) return;
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Processing…';
+    resultEl.classList.remove('show');
+    setStatus('Sending URL to backend worker (yt-dlp + ffmpeg)...');
+
+    try {
+      const res = await fetch(`${base}/api/download`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, mode })
+      });
+
+      if (!res.ok) {
+        let errMsg = `Server error (${res.status})`;
+        try {
+          const data = await res.json();
+          if (data.detail) errMsg = data.detail;
+        } catch (_) {}
+        throw new Error(errMsg);
+      }
+
+      const blob = await res.blob();
+      if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl);
+      currentBlobUrl = URL.createObjectURL(blob);
+
+      const fallbackName = mode === 'audio' ? 'track.mp3' : 'reel.mp4';
+      const filename = parseFilename(res.headers.get('content-disposition'), fallbackName);
+      const headerTitle = res.headers.get('x-media-title') || filename;
+      const sizeMb = (blob.size / (1024 * 1024)).toFixed(2);
+
+      titleEl.textContent = headerTitle;
+      infoEl.textContent = `${mode === 'audio' ? 'MP3 Audio' : 'MP4 Video'} • ${sizeMb} MB • ${filename}`;
+      saveBtn.href = currentBlobUrl;
+      saveBtn.download = filename;
+
+      playerEl.innerHTML = '';
+      if (mode === 'audio') {
+        const audio = document.createElement('audio');
+        audio.controls = true;
+        audio.src = currentBlobUrl;
+        playerEl.appendChild(audio);
+      } else {
+        const video = document.createElement('video');
+        video.controls = true;
+        video.playsInline = true;
+        video.src = currentBlobUrl;
+        playerEl.appendChild(video);
+      }
+
+      resultEl.classList.add('show');
+      setStatus('Ready! Preview below or click "Save Download" to save to your device.', 'ok');
+    } catch (err) {
+      const isNetwork = err.message.includes('Failed to fetch') || err.message.includes('NetworkError');
+      setStatus(
+        isNetwork
+          ? `Could not reach backend at ${base}. Make sure your Python FastAPI server (yt-dlp + ffmpeg) is running.`
+          : `Error: ${err.message}`,
+        'err'
+      );
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Fetch & Prepare';
+    }
+  });
+})();
+
 /* terminal modules: type when scrolled into view */
 function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;')}
 async function typeTerm(el){
@@ -351,101 +493,6 @@ async function typeTerm(el){
 }
 const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){io.unobserve(e.target);typeTerm(e.target)}}),{threshold:.4});
 document.querySelectorAll('.term').forEach(t=>io.observe(t));
-
-/* ===== Phone OSINT lookup ===== */
-(function(){
-  const form   = document.getElementById('osintForm');
-  const status = document.getElementById('osintStatus');
-  const grid   = document.getElementById('osintGrid');
-  const acts   = document.getElementById('osintActions');
-
-  function defaultRegion(){
-    const loc = (navigator.language || 'en-US').split('-')[1];
-    return loc ? loc.toUpperCase() : 'US';
-  }
-
-  const TYPE_LABEL = {
-    mobile:'Mobile', fixed_line:'Fixed line', fixed_line_or_mobile:'Fixed or mobile',
-    toll_free:'Toll free', premium_rate:'Premium rate', voip:'VoIP',
-    personal_number:'Personal number', pager:'Pager', uan:'UAN',
-    voicemail:'Voicemail', shared_cost:'Shared cost', unknown:'Unknown'
-  };
-
-  function row(dt, dd){
-    const d = document.createElement('dt'); d.textContent = dt;
-    const v = document.createElement('dd'); v.innerHTML = dd;
-    grid.append(d, v);
-  }
-  function action(href, label){
-    const a = document.createElement('a');
-    a.href = href; a.target='_blank'; a.rel='noopener';
-    a.textContent = label; acts.appendChild(a);
-  }
-
-  // Check if library actually loaded. If not, abort gracefully without reloading page.
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    grid.innerHTML=''; acts.innerHTML='';
-
-    if (typeof window.libphonenumber === 'undefined') {
-      status.className = 'osint-status bad';
-      status.textContent = '✗ libphonenumber failed to load (CDN blocked). Check console.';
-      return;
-    }
-
-    const L = window.libphonenumber;
-    const raw = document.getElementById('num').value.trim();
-    let parsed = null;
-    try { parsed = L.parsePhoneNumberFromString(raw, defaultRegion()); } catch(_) {}
-
-    if (!parsed){
-      status.className = 'osint-status bad';
-      status.textContent = '✗ Could not parse that number. Use full international format, e.g. +91 98765 43210.';
-      return;
-    }
-
-    const valid = parsed.isValid();
-    status.className = 'osint-status ' + (valid ? 'ok' : 'bad');
-    status.textContent = valid
-      ? `✓ Valid — ${parsed.country || parsed.countryCallingCode}`
-      : '⚠ Parsed, but digit pattern is invalid for this region.';
-
-    row('E.164', `<span class="pill">${parsed.number}</span>`);
-    row('National', parsed.formatNational());
-    row('International', parsed.formatInternational());
-    row('RFC3966', parsed.format('RFC3966'));
-    row('Country', parsed.country || '—');
-    row('Calling code', '+' + parsed.countryCallingCode);
-
-    const t = parsed.getType ? parsed.getType() : 'unknown';
-    row('Line type', TYPE_LABEL[t] || t);
-
-    try {
-      const carrier = parsed.getCarrier && parsed.getCarrier();
-      if (carrier) row('Carrier', carrier);
-    } catch(_) {}
-
-    try {
-      const meta = L.getMetadata ? L.getMetadata() : null;
-      const cc = parsed.country;
-      if (meta && cc && meta.countries && meta.countries[cc]) {
-        const tzs = meta.countries[cc][0];
-        if (tzs && tzs.length) row('Timezones', tzs.join(', '));
-      }
-    } catch(_) {}
-
-    row('Format', parsed.isPossible() ? 'Possible' : 'Not possible');
-
-    const e164 = parsed.number.replace('+','');
-    const q = encodeURIComponent(parsed.number);
-    action(`https://www.google.com/search?q=%22${q}%22`, 'Google the number');
-    action(`https://www.truecaller.com/search/${parsed.country ? parsed.country.toLowerCase() : 'us'}/${e164}`, 'Truecaller (public)');
-    action(`https://www.google.com/search?q=%22${q}%22+site%3At.me`, 'Telegram mentions');
-    action(`https://www.google.com/search?q=%22${q}%22+site%3Ax.com+OR+site%3Atwitter.com`, 'X / Twitter mentions');
-    action(`https://www.google.com/search?q=%22${q}%22+site%3Afacebook.com`, 'Facebook mentions');
-    action(`https://www.google.com/search?q=%22${q}%22+site%3Alinkedin.com`, 'LinkedIn mentions');
-  });
-})();
 
 /* layered glowing sakura */
 (function(){
@@ -472,3 +519,4 @@ document.querySelectorAll('.term').forEach(t=>io.observe(t));
 </script>
 </body>
 </html>
+
