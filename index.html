@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -187,6 +188,8 @@ footer{padding:40px 22px calc(50px + env(safe-area-inset-bottom,0px));text-align
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
 </style>
+<!-- Library loaded in HEAD to ensure it's fully available before DOM parsing finishes -->
+<script src="https://cdn.jsdelivr.net/npm/libphonenumber-js@1.11.17/bundle/libphonenumber-js.min.js"></script>
 </head>
 <body>
 <canvas id="petals" aria-hidden="true"></canvas>
@@ -349,19 +352,12 @@ async function typeTerm(el){
 const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){io.unobserve(e.target);typeTerm(e.target)}}),{threshold:.4});
 document.querySelectorAll('.term').forEach(t=>io.observe(t));
 
-/* ===== Phone OSINT lookup — parse, validate, extract region / type / timezone ===== */
+/* ===== Phone OSINT lookup ===== */
 (function(){
-  const L = window.libphonenumber;
   const form   = document.getElementById('osintForm');
   const status = document.getElementById('osintStatus');
   const grid   = document.getElementById('osintGrid');
   const acts   = document.getElementById('osintActions');
-
-  if (!L) {
-    status.className = 'osint-status bad';
-    status.textContent = '✗ libphonenumber failed to load. Check your network or CDN.';
-    return;
-  }
 
   function defaultRegion(){
     const loc = (navigator.language || 'en-US').split('-')[1];
@@ -386,10 +382,18 @@ document.querySelectorAll('.term').forEach(t=>io.observe(t));
     a.textContent = label; acts.appendChild(a);
   }
 
+  // Check if library actually loaded. If not, abort gracefully without reloading page.
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     grid.innerHTML=''; acts.innerHTML='';
 
+    if (typeof window.libphonenumber === 'undefined') {
+      status.className = 'osint-status bad';
+      status.textContent = '✗ libphonenumber failed to load (CDN blocked). Check console.';
+      return;
+    }
+
+    const L = window.libphonenumber;
     const raw = document.getElementById('num').value.trim();
     let parsed = null;
     try { parsed = L.parsePhoneNumberFromString(raw, defaultRegion()); } catch(_) {}
@@ -466,6 +470,5 @@ document.querySelectorAll('.term').forEach(t=>io.observe(t));
   })();
 })();
 </script>
-<script src="https://cdn.jsdelivr.net/npm/libphonenumber-js@1.11.17/bundle/libphonenumber-js.min.js"></script>
 </body>
 </html>
