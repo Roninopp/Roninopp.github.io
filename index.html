@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -128,13 +129,9 @@ h2{font-family:var(--serif);font-weight:900;font-size:clamp(1.8rem,5vw,2.6rem);m
 .dl-input{width:100%;padding:14px 18px;border-radius:14px;border:1px solid var(--line);background:rgba(5,7,20,.78);
   color:var(--text);font-family:var(--mono);font-size:.9rem}
 .dl-input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(63,169,245,.2)}
-.dl-meta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;
-  font-family:var(--mono);font-size:.8rem;color:var(--mute)}
-.dl-api-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.dl-api-input{padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:rgba(5,7,20,.65);
-  color:var(--text);font-family:var(--mono);font-size:.76rem;width:240px}
+.dl-meta{margin-top:12px;font-family:var(--mono);font-size:.8rem;color:var(--mute)}
 .dl-status{margin-top:16px;padding:12px 16px;border-radius:12px;font-family:var(--mono);font-size:.82rem;
-  background:rgba(5,7,20,.7);border:1px solid var(--line);color:var(--mute);display:none}
+  background:rgba(5,7,20,.7);border:1px solid var(--line);color:var(--mute);display:none;word-break:break-word}
 .dl-status.show{display:block}
 .dl-status.err{border-color:rgba(255,94,151,.6);color:#ff9cbc}
 .dl-status.ok{border-color:rgba(74,222,128,.55);color:#86efac}
@@ -269,10 +266,6 @@ footer{padding:40px 22px calc(50px + env(safe-area-inset-bottom,0px));text-align
 
       <div class="dl-meta">
         <span id="dlHint">Mode: Extract audio via yt-dlp + convert to MP3 with ffmpeg</span>
-        <div class="dl-api-row">
-          <label for="apiBase">Backend:</label>
-          <input class="dl-api-input" id="apiBase" type="text" value="http://localhost:8000" aria-label="Backend API base URL">
-        </div>
       </div>
 
       <div class="dl-status" id="dlStatus" role="status" aria-live="polite"></div>
@@ -354,13 +347,13 @@ function add(t,h){const d=document.createElement('div');d.className='m '+t;d.inn
 
 /* media downloader client */
 (function(){
+  const BACKEND_URL = "https://afternoon-oasis-40396-ec6c9551efa3.herokuapp.com";
   let mode = 'audio';
   let currentBlobUrl = null;
 
   const tabs = document.querySelectorAll('.tab-btn');
   const form = document.getElementById('dlForm');
   const urlInput = document.getElementById('dlUrl');
-  const apiInput = document.getElementById('apiBase');
   const submitBtn = document.getElementById('dlSubmit');
   const hint = document.getElementById('dlHint');
   const statusEl = document.getElementById('dlStatus');
@@ -369,11 +362,6 @@ function add(t,h){const d=document.createElement('div');d.className='m '+t;d.inn
   const infoEl = document.getElementById('dlInfo');
   const saveBtn = document.getElementById('dlSaveBtn');
   const playerEl = document.getElementById('dlPlayer');
-
-  // If hosted on same origin as API, default to same origin
-  if (location.protocol !== 'file:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-    apiInput.value = location.origin;
-  }
 
   tabs.forEach(btn => {
     btn.addEventListener('click', () => {
@@ -404,7 +392,7 @@ function add(t,h){const d=document.createElement('div');d.className='m '+t;d.inn
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const url = urlInput.value.trim();
-    const base = apiInput.value.trim().replace(/\/+$/, '');
+    const base = BACKEND_URL.replace(/\/+$/, '');
     if (!url) return;
 
     submitBtn.disabled = true;
@@ -462,7 +450,7 @@ function add(t,h){const d=document.createElement('div');d.className='m '+t;d.inn
       const isNetwork = err.message.includes('Failed to fetch') || err.message.includes('NetworkError');
       setStatus(
         isNetwork
-          ? `Could not reach backend at ${base}. Make sure your Python FastAPI server (yt-dlp + ffmpeg) is running.`
+          ? 'Could not reach backend server. Check that your Heroku web dyno is awake and try again.'
           : `Error: ${err.message}`,
         'err'
       );
