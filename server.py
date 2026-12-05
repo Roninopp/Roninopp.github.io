@@ -1,3 +1,4 @@
+
 import os
 import re
 import shutil
@@ -7,9 +8,9 @@ from typing import Literal
 from urllib.parse import parse_qs, unquote, urlparse
 from urllib.request import Request, urlopen
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request as FastAPIRequest
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, HttpUrl
 import yt_dlp
 
@@ -18,7 +19,7 @@ app = FastAPI(title="Ronin Media Downloader API")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_methods=["POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
     expose_headers=["Content-Disposition", "X-Media-Title"],
 )
@@ -32,6 +33,15 @@ ALLOWED_HOSTS = {
     "instagram.com",
     "www.instagram.com",
 }
+
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: FastAPIRequest, exc: Exception):
+    return JSONResponse(
+        status_code=500,
+        content={"detail": f"Server error: {str(exc)}"},
+        headers={"Access-Control-Allow-Origin": "*"},
+    )
 
 
 class DownloadRequest(BaseModel):
@@ -49,7 +59,6 @@ def cleanup_dir(path: str) -> None:
 
 
 def extract_next_url(url: str) -> str:
-    """If Instagram redirected to /accounts/login/?next=..., extract the target URL."""
     parsed = urlparse(url)
     if (parsed.hostname or "").lower().endswith("instagram.com") and "/accounts/login" in parsed.path:
         qs = parse_qs(parsed.query)
@@ -62,7 +71,6 @@ def extract_next_url(url: str) -> str:
 
 
 def resolve_url(raw_url: str) -> str:
-    """Resolve short/share links and unwrap Instagram login redirects."""
     current = extract_next_url(raw_url)
     parsed = urlparse(current)
     host = (parsed.hostname or "").lower()
@@ -80,7 +88,7 @@ def resolve_url(raw_url: str) -> str:
                     "Accept-Language": "en-US,en;q=0.9",
                 },
             )
-            with urlopen(req, timeout=10) as resp:
+            with urlopen(req, timeout=8) as resp:
                 final_url = resp.geturl()
                 if final_url:
                     current = extract_next_url(final_url)
@@ -107,12 +115,6 @@ def download_media(req: DownloadRequest, background_tasks: BackgroundTasks):
             detail="Unsupported domain. Use YouTube, YT Music, or Instagram.",
         )
 
-    if not shutil.which("ffmpeg"):
-        raise HTTPException(
-            status_code=500,
-            detail="ffmpeg is not installed on the server. Check your ffmpeg buildpack.",
-        )
-
     tmp_dir = tempfile.mkdtemp(prefix="ronin_dl_")
     background_tasks.add_task(cleanup_dir, tmp_dir)
 
@@ -135,10 +137,13 @@ def download_media(req: DownloadRequest, background_tasks: BackgroundTasks):
         "noplaylist": True,
         "quiet": True,
         "no_warnings": True,
+        "socket_timeout": 15,
         "http_headers": headers,
     }
 
     if req.mode == "audio":
+        if not shutil.which("ffmpeg"):
+            raise HTTPException(status_code=500, detail="ffmpeg is not installed on the server.")
         ydl_opts = {
             **common_opts,
             "format": "bestaudio/best",
@@ -151,24 +156,11 @@ def download_media(req: DownloadRequest, background_tasks: BackgroundTasks):
             ],
         }
     else:
+        # Fast path: grab native MP4 directly or stream-copy without slow CPU re-encoding
         ydl_opts = {
             **common_opts,
-            "format": "bv*+ba/b",
+            "format": "best[ext=mp4]/bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b",
             "merge_output_format": "mp4",
-            "postprocessor_args": {
-                "ffmpeg": [
-                    "-c:v",
-                    "libx264",
-                    "-preset",
-                    "veryfast",
-                    "-crf",
-                    "23",
-                    "-c:a",
-                    "aac",
-                    "-b:a",
-                    "128k",
-                ]
-            },
         }
 
     try:
@@ -205,4 +197,3 @@ if __name__ == "__main__":
 
     port = int(os.environ.get("PORT", 8000))
     uvicorn.run("server:app", host="0.0.0.0", port=port)
-
