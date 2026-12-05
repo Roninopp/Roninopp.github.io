@@ -4,7 +4,7 @@ import shutil
 import tempfile
 from pathlib import Path
 from typing import Literal
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 from urllib.request import Request, urlopen
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException
@@ -48,29 +48,46 @@ def cleanup_dir(path: str) -> None:
     shutil.rmtree(path, ignore_errors=True)
 
 
+def extract_next_url(url: str) -> str:
+    """If Instagram redirected to /accounts/login/?next=..., extract the target URL."""
+    parsed = urlparse(url)
+    if (parsed.hostname or "").lower().endswith("instagram.com") and "/accounts/login" in parsed.path:
+        qs = parse_qs(parsed.query)
+        nxt = qs.get("next", [None])[0]
+        if nxt:
+            decoded = unquote(nxt)
+            if decoded.startswith("http"):
+                return decoded
+    return url
+
+
 def resolve_url(raw_url: str) -> str:
-    """Resolve short/share links (such as instagram.com/share/...) if they redirect."""
-    parsed = urlparse(raw_url)
+    """Resolve short/share links and unwrap Instagram login redirects."""
+    current = extract_next_url(raw_url)
+    parsed = urlparse(current)
     host = (parsed.hostname or "").lower()
+
     if host in {"instagram.com", "www.instagram.com"} and "/share/" in parsed.path:
         try:
             req = Request(
-                raw_url,
+                current,
                 headers={
                     "User-Agent": (
-                        "Mozilla/5.0 (Linux; Android 13; Pixel 7) "
-                        "AppleWebKit/537.36 (KHTML, like Gecko) "
-                        "Chrome/124.0.0.0 Mobile Safari/537.36"
-                    )
+                        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
+                        "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 "
+                        "Mobile/15E148 Safari/604.1"
+                    ),
+                    "Accept-Language": "en-US,en;q=0.9",
                 },
             )
             with urlopen(req, timeout=10) as resp:
                 final_url = resp.geturl()
                 if final_url:
-                    return final_url
+                    current = extract_next_url(final_url)
         except Exception:
             pass
-    return raw_url
+
+    return current
 
 
 @app.get("/")
@@ -93,19 +110,32 @@ def download_media(req: DownloadRequest, background_tasks: BackgroundTasks):
     if not shutil.which("ffmpeg"):
         raise HTTPException(
             status_code=500,
-            detail="ffmpeg is not installed on the server. Add an ffmpeg buildpack on Heroku.",
+            detail="ffmpeg is not installed on the server. Check your ffmpeg buildpack.",
         )
 
     tmp_dir = tempfile.mkdtemp(prefix="ronin_dl_")
     background_tasks.add_task(cleanup_dir, tmp_dir)
 
     out_tmpl = str(Path(tmp_dir) / "%(title).80s.%(ext)s")
+    cookie_header = os.environ.get("IG_COOKIE", "").strip()
+
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/124.0.0.0 Safari/537.36"
+        ),
+        "Accept-Language": "en-US,en;q=0.9",
+    }
+    if cookie_header and "instagram.com" in host:
+        headers["Cookie"] = cookie_header
 
     common_opts = {
         "outtmpl": out_tmpl,
         "noplaylist": True,
         "quiet": True,
         "no_warnings": True,
+        "http_headers": headers,
     }
 
     if req.mode == "audio":
