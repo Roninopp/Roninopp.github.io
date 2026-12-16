@@ -1,510 +1,1300 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Ronin — Vibe Coder & Prompt Engineer</title>
-<meta name="description" content="Ronin builds Telegram bots, trading analysis tools and media downloaders with Python, yt-dlp and ffmpeg.">
-<meta name="theme-color" content="#0a0a16">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚔️</text></svg>">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
-<style>
-:root{
-  --bg1:#0a0a16;--bg2:#0d112d;--pink:#ff5e97;--blue:#3fa9f5;--purple:#a855f7;--green:#4ade80;
-  --text:#eceefc;--mute:#9aa3cf;--line:rgba(63,169,245,.22);--glass:rgba(14,18,48,.55);
-  --serif:'Playfair Display',Georgia,serif;--sans:'Space Grotesk',system-ui,sans-serif;--mono:'JetBrains Mono',ui-monospace,Menlo,monospace;
-  color-scheme:dark;
-}
-*{box-sizing:border-box;margin:0}
-html{scroll-behavior:smooth;scroll-padding-top:90px}
-body{font-family:var(--sans);color:var(--text);line-height:1.65;min-height:100vh;overflow-x:hidden;
-  background:linear-gradient(160deg,var(--bg1),var(--bg2)) fixed;
-  padding-top:env(safe-area-inset-top,0)}
-body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
-  background-image:linear-gradient(rgba(63,169,245,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(63,169,245,.07) 1px,transparent 1px);
-  background-size:42px 42px;
-  -webkit-mask-image:radial-gradient(ellipse 80% 70% at 50% 30%,#000 30%,transparent 100%);
-  mask-image:radial-gradient(ellipse 80% 70% at 50% 30%,#000 30%,transparent 100%)}
-body::after{content:"";position:fixed;z-index:0;pointer-events:none;width:60vmax;height:60vmax;right:-25vmax;top:-20vmax;
-  background:radial-gradient(circle,rgba(168,85,247,.22),transparent 60%);filter:blur(30px)}
-canvas#petals{position:fixed;inset:0;z-index:1;pointer-events:none}
-.wrap,header,footer{position:relative;z-index:2}
-a{color:inherit}
-:focus-visible{outline:2px solid var(--blue);outline-offset:3px;border-radius:6px}
-.wrap{max-width:1080px;margin:0 auto;padding:0 22px}
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>♥ Will You Go Out With Me? ♥</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-pink: #ffd6e8;
+      --bg-pink-dark: #ffbedb;
+      --cream: #fffdf5;
+      --white: #ffffff;
+      --ink: #1e1a2b;
+      --pastel-blue: #b8e1ff;
+      --pastel-blue-dark: #8cc9f7;
+      --pastel-yellow: #fff2a6;
+      --pastel-yellow-dark: #ffe26a;
+      --pastel-pink-btn: #ffb3d1;
+      --pastel-pink-deep: #ff7eb3;
+      --pixel-shadow: 6px 6px 0px #1e1a2b;
+      --pixel-shadow-sm: 4px 4px 0px #1e1a2b;
+    }
 
-/* floating nav */
-header{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:0;right:0;z-index:50;padding:0 14px}
-nav{max-width:1040px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px;
-  background:var(--glass);border:1px solid var(--line);border-radius:999px;
-  -webkit-backdrop-filter:blur(16px) saturate(140%);backdrop-filter:blur(16px) saturate(140%);
-  box-shadow:0 10px 40px -12px rgba(0,0,0,.7),inset 0 0 0 1px rgba(255,255,255,.03)}
-.logo{display:flex;align-items:center;gap:8px;text-decoration:none;font-family:var(--serif);font-weight:900;font-size:1.25rem;white-space:nowrap}
-.pdot{width:8px;height:8px;border-radius:50%;background:var(--pink);box-shadow:0 0 6px var(--pink),0 0 16px var(--pink);animation:pulse 2.2s ease-in-out infinite}
-.badge{font-family:var(--serif);font-weight:900;font-size:.8rem;padding:1px 7px;border-radius:6px;color:#fff;background:var(--pink);box-shadow:0 0 14px rgba(255,94,151,.7)}
-nav ul{display:flex;gap:4px;list-style:none;padding:0}
-nav ul a{display:block;padding:6px 11px;border-radius:999px;text-decoration:none;font-family:var(--mono);font-size:.78rem;color:var(--mute);transition:color .2s,background .2s,box-shadow .2s}
-nav ul a:hover{color:#fff;background:rgba(63,169,245,.14);box-shadow:0 0 14px rgba(63,169,245,.3)}
-@keyframes pulse{50%{opacity:.45;transform:scale(.8)}}
+    * {
+      box-sizing: border-box;
+      image-rendering: pixelated;
+    }
 
-/* hero */
-.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:48px;align-items:center;padding:140px 0 90px}
-.seal{display:inline-grid;place-items:center;width:48px;height:48px;border-radius:10px;margin-bottom:22px;
-  font-family:var(--serif);font-weight:900;font-size:1.5rem;color:#fff;background:linear-gradient(135deg,var(--pink),var(--purple));
-  box-shadow:0 0 30px rgba(255,94,151,.55);animation:stamp .7s cubic-bezier(.2,1.4,.4,1) .2s both}
-@keyframes stamp{from{transform:rotate(-30deg) scale(2.2);opacity:0}to{transform:rotate(-6deg) scale(1);opacity:1}}
-h1{font-family:var(--serif);font-weight:900;font-size:clamp(2.3rem,7.4vw,4.6rem);line-height:1.08;letter-spacing:-.015em}
-.glow{background:linear-gradient(100deg,var(--pink),var(--purple) 55%,var(--blue));-webkit-background-clip:text;background-clip:text;color:transparent;
-  filter:drop-shadow(0 0 18px rgba(255,94,151,.35));font-style:italic}
-.glow.b{background:linear-gradient(100deg,var(--blue),var(--purple));-webkit-background-clip:text;background-clip:text;filter:drop-shadow(0 0 18px rgba(63,169,245,.4))}
-.lead{margin-top:22px;max-width:46ch;color:var(--mute);font-size:1.08rem}
-.cta{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:32px}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:13px 24px;border-radius:999px;text-decoration:none;font-weight:700;font-size:.98rem;
-  border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--text);cursor:pointer;font-family:var(--sans);
-  transition:transform .25s,box-shadow .25s,border-color .25s,opacity .2s}
-.btn:hover:not(:disabled){transform:scale(1.04);border-color:var(--blue);box-shadow:0 0 24px rgba(63,169,245,.35)}
-.btn:disabled{opacity:.55;cursor:not-allowed}
-.btn.primary{color:#fff;border-color:rgba(255,255,255,.55);background:linear-gradient(135deg,var(--pink),#ff3d81);
-  box-shadow:0 0 0 4px rgba(255,94,151,.14),0 0 34px rgba(255,94,151,.55)}
-.btn.primary:hover:not(:disabled){border-color:#fff;box-shadow:0 0 0 6px rgba(255,94,151,.2),0 0 54px rgba(255,94,151,.8)}
-.btn.save{color:#06130b;border-color:rgba(74,222,128,.7);background:linear-gradient(135deg,#4ade80,#22c55e);
-  box-shadow:0 0 24px rgba(74,222,128,.35)}
-.prompt{font-family:var(--mono);font-size:.9rem;color:var(--green);display:flex;align-items:center;gap:6px}
-.prompt .cur{display:inline-block;width:9px;height:1.05em;background:var(--green);box-shadow:0 0 10px var(--green);animation:blink 1s steps(1) infinite}
-@keyframes blink{50%{opacity:0}}
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      font-family: 'Press Start 2P', monospace;
+      color: var(--ink);
+      background-color: var(--bg-pink);
+      /* Subtle 8-bit gingham / pixel grid background */
+      background-image:
+        linear-gradient(90deg, rgba(255, 255, 255, 0.35) 50%, transparent 50%),
+        linear-gradient(rgba(255, 255, 255, 0.35) 50%, transparent 50%);
+      background-size: 32px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 14px;
+      overflow-x: hidden;
+    }
 
-/* chat */
-.chat{background:var(--glass);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:22px;overflow:hidden;
-  box-shadow:0 0 0 1px rgba(168,85,247,.15),0 30px 80px -30px rgba(63,169,245,.35)}
-.chat-top{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line);font-weight:700;font-size:.95rem}
-.dot{width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green)}
-.chat-top small{color:var(--mute);font-weight:400;margin-left:auto;font-family:var(--mono)}
-.msgs{padding:18px;min-height:330px;display:flex;flex-direction:column;gap:10px;font-size:.92rem}
-.m{max-width:88%;padding:10px 14px;border-radius:16px;animation:pop .3s ease both}
-.m.u{align-self:flex-end;background:linear-gradient(135deg,rgba(63,169,245,.3),rgba(168,85,247,.3));border-bottom-right-radius:4px}
-.m.b{align-self:flex-start;background:rgba(154,163,207,.13);border-bottom-left-radius:4px}
-.m code{font-family:var(--mono);color:var(--pink);font-size:.86em}
-.typing{align-self:flex-start;display:flex;gap:4px;padding:12px 14px;background:rgba(154,163,207,.13);border-radius:16px}
-.typing i{width:6px;height:6px;border-radius:50%;background:var(--blue);animation:dots 1s infinite}
-.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
-@keyframes dots{0%,60%,100%{opacity:.25}30%{opacity:1}}
-@keyframes pop{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}
+    /* Floating pixel decorations layer */
+    .floating-bg {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 0;
+    }
 
-/* sections */
-section{padding:72px 0;border-top:1px solid var(--line)}
-h2{font-family:var(--serif);font-weight:900;font-size:clamp(1.8rem,5vw,2.6rem);margin-bottom:28px}
-.about{display:grid;grid-template-columns:1fr 1fr;gap:40px}
-.about p{color:var(--mute);max-width:60ch}.about p+p{margin-top:14px}
-.about strong{color:var(--text)}
-.tags{display:flex;flex-wrap:wrap;gap:10px}
-.tags span{font-family:var(--mono);font-size:.84rem;padding:8px 14px;border-radius:8px;color:var(--text);
-  background:rgba(10,14,40,.6);border:1px solid rgba(63,169,245,.4);transition:transform .2s,box-shadow .25s,border-color .25s;cursor:default}
-.tags span::before{content:"> ";color:var(--pink);font-weight:700}
-.tags span:nth-child(even){border-color:rgba(255,94,151,.45)}
-.tags span:nth-child(even)::before{color:var(--blue)}
-.tags span:hover{transform:translateY(-3px);border-color:var(--pink);box-shadow:0 0 18px rgba(255,94,151,.45),inset 0 0 12px rgba(255,94,151,.12)}
-.tags span:nth-child(even):hover{border-color:var(--blue);box-shadow:0 0 18px rgba(63,169,245,.5),inset 0 0 12px rgba(63,169,245,.12)}
+    .float-item {
+      position: absolute;
+      animation: bob 3.2s steps(4, end) infinite;
+      opacity: 0.9;
+    }
 
-.builds{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
-.card{padding:26px;border:1px solid var(--line);border-radius:18px;background:var(--glass);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
-  transition:transform .25s,border-color .25s,box-shadow .3s;position:relative;overflow:hidden}
-.card::after{content:"";position:absolute;inset:0 0 auto 0;height:2px;background:linear-gradient(90deg,var(--pink),var(--blue));opacity:.7}
-.card:hover{border-color:var(--pink);box-shadow:0 0 30px -6px rgba(255,94,151,.5)}
-.card .ico{font-size:1.8rem;margin-bottom:12px}
-.card h3{font-family:var(--serif);font-size:1.25rem;margin-bottom:8px}
-.card p{color:var(--mute);font-size:.95rem}
+    @keyframes bob {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-10px); }
+    }
 
-/* media downloader */
-.dl-box{padding:28px;border:1px solid var(--line);border-radius:22px;background:var(--glass);
-  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
-  box-shadow:0 0 0 1px rgba(63,169,245,.12),0 24px 60px -28px rgba(255,94,151,.28)}
-.dl-tabs{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px}
-.tab-btn{font-family:var(--mono);font-size:.82rem;padding:8px 16px;border-radius:999px;border:1px solid var(--line);
-  background:rgba(10,14,40,.65);color:var(--mute);cursor:pointer;transition:.2s}
-.tab-btn.active{color:#fff;border-color:var(--pink);background:rgba(255,94,151,.18);box-shadow:0 0 18px rgba(255,94,151,.35)}
-.dl-form{display:grid;grid-template-columns:1fr auto;gap:12px}
-.dl-input{width:100%;padding:14px 18px;border-radius:14px;border:1px solid var(--line);background:rgba(5,7,20,.78);
-  color:var(--text);font-family:var(--mono);font-size:.9rem}
-.dl-input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(63,169,245,.2)}
-.dl-meta{margin-top:12px;font-family:var(--mono);font-size:.8rem;color:var(--mute)}
-.dl-status{margin-top:16px;padding:12px 16px;border-radius:12px;font-family:var(--mono);font-size:.82rem;
-  background:rgba(5,7,20,.7);border:1px solid var(--line);color:var(--mute);display:none;word-break:break-word}
-.dl-status.show{display:block}
-.dl-status.err{border-color:rgba(255,94,151,.6);color:#ff9cbc}
-.dl-status.ok{border-color:rgba(74,222,128,.55);color:#86efac}
-.dl-result{margin-top:20px;padding:20px;border-radius:16px;border:1px solid var(--line);background:rgba(5,7,20,.75);display:none}
-.dl-result.show{display:block;animation:pop .25s ease both}
-.dl-result-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;margin-bottom:14px}
-.dl-title{font-weight:700;font-size:1.05rem}
-.dl-sub{font-family:var(--mono);font-size:.78rem;color:var(--mute)}
-.dl-player audio,.dl-player video{width:100%;max-height:420px;border-radius:12px;background:#000;margin-top:6px}
+    @keyframes pulsePixel {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.08); }
+    }
 
-/* terminal rail */
-.rail{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;padding:6px 2px 20px;margin:0 -22px 30px;padding-inline:22px;scrollbar-width:thin;scrollbar-color:var(--pink) transparent}
-.term{flex:0 0 min(88%,430px);scroll-snap-align:center;border-radius:14px;overflow:hidden;background:rgba(5,7,20,.72);
-  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(63,169,245,.45);
-  box-shadow:0 0 28px -4px rgba(63,169,245,.35),inset 0 0 40px rgba(63,169,245,.04);transition:box-shadow .3s,border-color .3s,transform .3s}
-.term:nth-child(2){border-color:rgba(255,94,151,.5);box-shadow:0 0 28px -4px rgba(255,94,151,.35),inset 0 0 40px rgba(255,94,151,.04)}
-.term:nth-child(3){border-color:rgba(168,85,247,.5);box-shadow:0 0 28px -4px rgba(168,85,247,.4),inset 0 0 40px rgba(168,85,247,.05)}
-.term:hover{transform:translateY(-4px)}
-.tbar{display:flex;align-items:center;gap:6px;padding:10px 14px;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:.74rem;color:var(--mute)}
-.tbar i{width:9px;height:9px;border-radius:50%;background:#ff5f57}.tbar i:nth-child(2){background:#febc2e}.tbar i:nth-child(3){background:#28c840}
-.tbar span{margin-left:8px}
-.tbody{padding:16px;min-height:190px;font-family:var(--mono);font-size:.8rem;line-height:1.75;white-space:pre-wrap;word-break:break-word;color:var(--blue)}
-.tbody .p{color:var(--green)}.tbody .o{color:var(--text)}.tbody .k{color:var(--pink)}
-.tbody .caret{display:inline-block;width:7px;height:1em;vertical-align:-2px;background:var(--green);animation:blink 1s steps(1) infinite}
-.demo{display:flex;flex-wrap:wrap;gap:24px;align-items:center;justify-content:space-between;padding:30px;border:1px dashed var(--pink);border-radius:20px;background:rgba(255,94,151,.04)}
-.demo h3{font-family:var(--serif);font-size:1.4rem}
-.demo p{color:var(--mute);max-width:48ch;margin-top:6px}
+    @keyframes blink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
 
-.links{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
-.link{display:block;padding:22px;border:1px solid var(--line);border-radius:16px;text-decoration:none;background:var(--glass);
-  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);transition:transform .25s,border-color .25s,box-shadow .25s}
-.link:hover{transform:translateY(-4px);border-color:var(--blue);box-shadow:0 0 28px -4px rgba(63,169,245,.5)}
-.link small{display:block;color:var(--mute);font-family:var(--mono);font-size:.78rem}
-.link b{font-size:1.1rem;word-break:break-all}
-footer{padding:40px 22px calc(50px + env(safe-area-inset-bottom,0px));text-align:center;color:var(--mute);font-size:.9rem;border-top:1px solid var(--line);font-family:var(--mono)}
+    @keyframes popIn {
+      0% { transform: scale(0.92); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
 
-@media(max-width:860px){
-  .hero{grid-template-columns:1fr;gap:40px;padding:120px 0 64px}
-  .about,.builds,.links{grid-template-columns:1fr}
-  .dl-form{grid-template-columns:1fr}
-  section{padding:56px 0}
-}
-@media(max-width:520px){
-  .wrap{padding:0 18px}
-  header{padding:0 10px}
-  nav{padding:8px 10px}
-  nav ul{gap:0}
-  nav ul a{padding:6px 6px;font-size:.66rem}
-  .logo{font-size:1.1rem}
-  .cta{gap:12px}.btn{padding:12px 20px}
-  .rail{margin:0 -18px 28px;padding-inline:18px}
-  .demo,.dl-box{padding:20px}
-}
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
-</style>
+    /* Main Retro Game Window */
+    .game-window {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      max-width: 580px;
+      background: var(--cream);
+      border: 4px solid var(--ink);
+      box-shadow:
+        0 0 0 4px var(--white),
+        0 0 0 8px var(--ink),
+        12px 12px 0px rgba(30, 26, 43, 0.25);
+    }
+
+    /* Retro OS / Cartridge Title Bar */
+    .title-bar {
+      background: var(--pastel-blue);
+      border-bottom: 4px solid var(--ink);
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .title-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 10px;
+      letter-spacing: 0.5px;
+    }
+
+    .title-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .sound-btn {
+      font-family: 'Press Start 2P', monospace;
+      font-size: 9px;
+      background: var(--pastel-yellow);
+      color: var(--ink);
+      border: 3px solid var(--ink);
+      padding: 5px 8px;
+      cursor: pointer;
+      box-shadow: 2px 2px 0px var(--ink);
+      transition: transform 0.05s;
+    }
+
+    .sound-btn:active {
+      transform: translate(2px, 2px);
+      box-shadow: none;
+    }
+
+    /* Window Inner Content */
+    .screen-body {
+      padding: 24px 20px 26px;
+      text-align: center;
+      position: relative;
+    }
+
+    .page {
+      display: none;
+      animation: popIn 0.2s steps(3, end);
+    }
+
+    .page.active {
+      display: block;
+    }
+
+    /* Character Stage */
+    .sprite-stage {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      margin-bottom: 16px;
+      min-height: 92px;
+    }
+
+    .bear-sprite {
+      width: 84px;
+      height: 84px;
+      animation: bob 1.8s steps(2, end) infinite;
+    }
+
+    .bear-sprite.alt-bob {
+      animation-delay: 0.45s;
+    }
+
+    .sparkle-mini {
+      width: 26px;
+      height: 26px;
+      animation: pulsePixel 1.2s steps(2, end) infinite;
+    }
+
+    /* Headings */
+    h1.pixel-title {
+      font-size: clamp(16px, 4vw, 22px);
+      line-height: 1.55;
+      margin: 0 0 18px;
+      color: var(--ink);
+      text-shadow: 3px 3px 0px var(--pastel-yellow);
+    }
+
+    .sub-banner {
+      display: inline-block;
+      background: var(--pastel-yellow);
+      border: 3px solid var(--ink);
+      box-shadow: 3px 3px 0px var(--ink);
+      padding: 8px 14px;
+      font-size: 11px;
+      margin-bottom: 18px;
+    }
+
+    /* Retro RPG Dialogue Box */
+    .dialogue-box {
+      background: var(--white);
+      border: 4px solid var(--ink);
+      box-shadow: inset 0 0 0 3px var(--pastel-pink-btn), var(--pixel-shadow-sm);
+      padding: 14px 16px;
+      margin: 14px auto 22px;
+      text-align: left;
+      position: relative;
+    }
+
+    .dialogue-speaker {
+      position: absolute;
+      top: -14px;
+      left: 12px;
+      background: var(--pastel-blue);
+      border: 3px solid var(--ink);
+      padding: 2px 8px;
+      font-size: 9px;
+    }
+
+    .dialogue-text {
+      font-family: 'VT323', monospace;
+      font-size: 25px;
+      line-height: 1.25;
+      margin: 4px 0 0;
+      color: var(--ink);
+      min-height: 32px;
+    }
+
+    .dialogue-cursor {
+      display: inline-block;
+      margin-left: 6px;
+      color: var(--pastel-pink-deep);
+      animation: blink 0.8s steps(1, end) infinite;
+    }
+
+    /* Pixel Buttons */
+    .btn-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+      min-height: 62px;
+    }
+
+    .pixel-btn {
+      font-family: 'Press Start 2P', monospace;
+      font-size: 13px;
+      padding: 14px 24px;
+      border: 4px solid var(--ink);
+      color: var(--ink);
+      cursor: pointer;
+      box-shadow: var(--pixel-shadow-sm);
+      transition: transform 0.08s, background-color 0.1s;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .pixel-btn:hover {
+      transform: translate(-2px, -2px);
+      box-shadow: 6px 6px 0px var(--ink);
+    }
+
+    .pixel-btn:active {
+      transform: translate(3px, 3px);
+      box-shadow: 1px 1px 0px var(--ink);
+    }
+
+    .btn-yes {
+      background: var(--pastel-yellow);
+    }
+
+    .btn-yes:hover {
+      background: var(--pastel-yellow-dark);
+    }
+
+    .btn-no {
+      background: var(--pastel-blue);
+      z-index: 999;
+    }
+
+    .btn-no:hover {
+      background: var(--pastel-blue-dark);
+    }
+
+    .btn-next {
+      background: var(--pastel-pink-btn);
+    }
+
+    .btn-next:hover {
+      background: var(--pastel-pink-deep);
+      color: var(--white);
+    }
+
+    .btn-secondary {
+      background: var(--white);
+      font-size: 10px;
+      padding: 11px 16px;
+    }
+
+    /* Page 2: Pixel Calendar */
+    .calendar-box {
+      background: var(--white);
+      border: 4px solid var(--ink);
+      box-shadow: var(--pixel-shadow-sm);
+      padding: 14px;
+      margin: 0 auto 16px;
+      max-width: 420px;
+    }
+
+    .cal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--pastel-blue);
+      border: 3px solid var(--ink);
+      padding: 8px 10px;
+      margin-bottom: 12px;
+    }
+
+    .cal-month-label {
+      font-size: 11px;
+    }
+
+    .cal-nav {
+      font-family: 'Press Start 2P', monospace;
+      font-size: 11px;
+      background: var(--cream);
+      border: 3px solid var(--ink);
+      padding: 4px 8px;
+      cursor: pointer;
+    }
+
+    .cal-nav:hover {
+      background: var(--pastel-yellow);
+    }
+
+    .cal-weekdays,
+    .cal-days {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 5px;
+    }
+
+    .cal-weekdays div {
+      font-size: 9px;
+      padding: 5px 0;
+      color: #6b5b7b;
+    }
+
+    .cal-day {
+      font-family: 'Press Start 2P', monospace;
+      font-size: 10px;
+      padding: 9px 2px;
+      background: var(--cream);
+      border: 2px solid var(--ink);
+      cursor: pointer;
+      position: relative;
+      color: var(--ink);
+    }
+
+    .cal-day:hover {
+      background: var(--pastel-blue);
+    }
+
+    .cal-day.selected {
+      background: var(--pastel-yellow);
+      border: 3px solid var(--ink);
+      box-shadow: inset 0 0 0 2px var(--pastel-pink-deep);
+      transform: translate(-1px, -1px);
+    }
+
+    .cal-day.selected::after {
+      content: '♥';
+      position: absolute;
+      top: 1px;
+      right: 2px;
+      font-size: 7px;
+      color: var(--pastel-pink-deep);
+    }
+
+    .cal-day.empty {
+      background: transparent;
+      border-color: transparent;
+      cursor: default;
+    }
+
+    .selected-readout {
+      background: var(--pastel-yellow);
+      border: 3px solid var(--ink);
+      padding: 10px 12px;
+      font-size: 10px;
+      line-height: 1.6;
+      margin-bottom: 18px;
+      display: inline-block;
+    }
+
+    /* Page 3: Activity Picker */
+    .activity-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+      margin: 10px 0 22px;
+    }
+
+    .activity-card {
+      background: var(--white);
+      border: 4px solid var(--ink);
+      box-shadow: var(--pixel-shadow-sm);
+      padding: 16px 10px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      position: relative;
+      transition: transform 0.08s;
+      font-family: 'Press Start 2P', monospace;
+      color: var(--ink);
+    }
+
+    .activity-card:hover {
+      background: var(--pastel-blue);
+      transform: translate(-2px, -2px);
+      box-shadow: 6px 6px 0px var(--ink);
+    }
+
+    .activity-card.selected {
+      background: var(--pastel-yellow);
+      box-shadow: inset 0 0 0 3px var(--pastel-pink-deep), var(--pixel-shadow-sm);
+    }
+
+    .activity-card .arrow-tag {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      font-size: 10px;
+      color: var(--pastel-pink-deep);
+      display: none;
+    }
+
+    .activity-card.selected .arrow-tag {
+      display: block;
+      animation: blink 0.7s steps(1, end) infinite;
+    }
+
+    .activity-icon {
+      width: 48px;
+      height: 48px;
+    }
+
+    .activity-name {
+      font-size: 11px;
+      line-height: 1.4;
+    }
+
+    /* Page 4: Final Ticket & Love Note */
+    .date-ticket {
+      background: var(--white);
+      border: 4px solid var(--ink);
+      box-shadow: var(--pixel-shadow-sm);
+      margin: 0 auto 20px;
+      overflow: hidden;
+      text-align: left;
+    }
+
+    .ticket-header {
+      background: var(--pastel-pink-btn);
+      border-bottom: 4px dashed var(--ink);
+      padding: 10px 14px;
+      font-size: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .ticket-body {
+      padding: 16px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .ticket-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      line-height: 1.6;
+    }
+
+    .ticket-label {
+      background: var(--pastel-blue);
+      border: 2px solid var(--ink);
+      padding: 4px 8px;
+      font-size: 10px;
+    }
+
+    .ticket-value {
+      color: var(--ink);
+      font-size: 11px;
+    }
+
+    /* Confetti Pixel Hearts */
+    .pixel-confetti {
+      position: fixed;
+      top: -20px;
+      pointer-events: none;
+      z-index: 1000;
+      animation: fall linear forwards;
+    }
+
+    @keyframes fall {
+      0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(105vh) rotate(360deg); opacity: 0.85; }
+    }
+
+    /* Footer RPG Status Bar */
+    .status-footer {
+      border-top: 4px solid var(--ink);
+      background: var(--pastel-yellow);
+      padding: 8px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 8px;
+    }
+
+    @media (max-width: 480px) {
+      .screen-body {
+        padding: 18px 14px 22px;
+      }
+      .activity-grid {
+        gap: 10px;
+      }
+      .pixel-btn {
+        font-size: 11px;
+        padding: 12px 18px;
+      }
+      .cal-day {
+        font-size: 9px;
+        padding: 7px 1px;
+      }
+      .title-bar-left {
+        font-size: 8px;
+      }
+    }
+  </style>
 </head>
 <body>
-<canvas id="petals" aria-hidden="true"></canvas>
 
-<header>
-  <nav aria-label="Main">
-    <a class="logo" href="#top"><span>Ronin.</span><span class="pdot" aria-hidden="true"></span><span class="badge" aria-hidden="true">浪</span></a>
-    <ul>
-      <li><a href="#about">About</a></li>
-      <li><a href="#builds">Builds</a></li>
-      <li><a href="#downloader">Downloader</a></li>
-      <li><a href="#bots">Bots</a></li>
-      <li><a href="#contact">Contact</a></li>
-    </ul>
-  </nav>
-</header>
+  <!-- Floating Pastel Pixel Art Background -->
+  <div class="floating-bg" id="floatingBg" aria-hidden="true"></div>
 
-<main class="wrap" id="top">
-  <div class="hero">
-    <div>
-      <div class="seal" aria-hidden="true">浪</div>
-      <h1><span class="glow">Vibe coder</span> and prompt engineer who ships <span class="glow b">Telegram bots.</span></h1>
-      <p class="lead">I turn ideas into working Python scripts and bots: trading analysis, media downloaders and more. Talk to a bot and see.</p>
-      <div class="cta">
-        <a class="btn primary" href="#downloader">⚡ Media Downloader</a>
-        <a class="btn" href="https://t.me/Known_Samurai" target="_blank" rel="noopener">Message me on Telegram</a>
-        <span class="prompt" aria-hidden="true">&gt;_<span class="cur"></span></span>
+  <!-- Main Retro 90s Game Window -->
+  <main class="game-window">
+    <header class="title-bar">
+      <div class="title-bar-left">
+        <span id="titleHeartIcon"></span>
+        <span>LOVE_QUEST_96.ROM</span>
       </div>
-    </div>
-    <div class="chat" role="img" aria-label="Animated demo of a Telegram bot conversation">
-      <div class="chat-top"><span class="dot"></span>Ronin’s bots<small>online</small></div>
-      <div class="msgs" id="msgs"></div>
-    </div>
-  </div>
-
-  <section id="about">
-    <h2>About me</h2>
-    <div class="about">
-      <div>
-        <p>I’m a <strong>vibe coder</strong> and <strong>prompt engineer</strong>. I describe what I want clearly, guide AI to build it, then test and fix it until it runs for real people.</p>
-        <p>Most of my work is Python scripts and Telegram bots. More projects and details are coming soon.</p>
+      <div class="title-controls">
+        <button class="sound-btn" id="soundToggle" type="button" title="Toggle 8-bit sounds">♪ SFX: ON</button>
       </div>
-      <div class="tags">
-        <span>Python</span><span>Telegram bots</span><span>Prompt engineering</span><span>yt-dlp</span><span>ffmpeg</span><span>Automation</span><span>Market analysis</span>
-      </div>
-    </div>
-  </section>
+    </header>
 
-  <section id="builds">
-    <h2>What I’ve built</h2>
-    <div class="builds">
-      <article class="card"><div class="ico">📈</div><h3>Trading analysis bot</h3><p>Analyzes the market and sends chart screenshots straight to Telegram.</p></article>
-      <article class="card"><div class="ico">🎬</div><h3>All-in-one media downloader</h3><p>One script downloads music, Instagram reels, YouTube videos and TikTok reels, using ffmpeg and yt-dlp.</p></article>
-      <article class="card"><div class="ico">🤖</div><h3>Telegram bots</h3><p>Bots made for real chats. Browse the collection in my bot store channel.</p></article>
-    </div>
-  </section>
-
-  <section id="downloader">
-    <h2>Media downloader</h2>
-    <div class="dl-box">
-      <div class="dl-tabs" role="tablist" aria-label="Media type">
-        <button class="tab-btn active" type="button" data-mode="audio">🎵 YouTube Music (MP3)</button>
-        <button class="tab-btn" type="button" data-mode="reel">🎞️ Instagram Reel (MP4)</button>
-      </div>
-
-      <form class="dl-form" id="dlForm">
-        <input
-          class="dl-input"
-          id="dlUrl"
-          type="url"
-          required
-          placeholder="Paste YouTube / YT Music URL or Instagram Reel URL..."
-          aria-label="Media URL"
-        >
-        <button class="btn primary" id="dlSubmit" type="submit">Fetch &amp; Prepare</button>
-      </form>
-
-      <div class="dl-meta">
-        <span id="dlHint">Mode: Extract audio via yt-dlp + convert to MP3 with ffmpeg</span>
-      </div>
-
-      <div class="dl-status" id="dlStatus" role="status" aria-live="polite"></div>
-
-      <div class="dl-result" id="dlResult">
-        <div class="dl-result-head">
-          <div>
-            <div class="dl-title" id="dlTitle">Track / Reel Title</div>
-            <div class="dl-sub" id="dlInfo">Ready</div>
-          </div>
-          <a class="btn save" id="dlSaveBtn" href="#" download>💾 Save Download</a>
+    <div class="screen-body">
+      <!-- ==================== PAGE 1: INVITATION ==================== -->
+      <section class="page active" id="page1">
+        <div class="sprite-stage">
+          <div class="sparkle-mini" data-icon="sparkle"></div>
+          <div class="bear-sprite" id="page1Bear"></div>
+          <div class="sparkle-mini" data-icon="sparkle"></div>
         </div>
-        <div class="dl-player" id="dlPlayer"></div>
-      </div>
+
+        <h1 class="pixel-title">Will you go out with me?</h1>
+
+        <div class="dialogue-box">
+          <div class="dialogue-speaker">♥ PIXEL BEAR</div>
+          <p class="dialogue-text">
+            <span id="noMessageText">I saved a special quest just for the two of us... what do you say?</span>
+            <span class="dialogue-cursor">▼</span>
+          </p>
+        </div>
+
+        <div class="btn-row" id="page1BtnRow">
+          <button class="pixel-btn btn-yes" id="yesBtn" type="button">♥ Yes</button>
+          <button class="pixel-btn btn-no" id="noBtn" type="button">No</button>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 2: CALENDAR ==================== -->
+      <section class="page" id="page2">
+        <div class="sprite-stage">
+          <div class="bear-sprite" data-bear="happy"></div>
+          <div class="sparkle-mini" data-icon="heart"></div>
+          <div class="bear-sprite alt-bob" data-bear="cream"></div>
+        </div>
+
+        <h1 class="pixel-title">YAY! I'm so glad u said yes</h1>
+        <div class="sub-banner">★ PICK A DATE ★</div>
+
+        <div class="calendar-box">
+          <div class="cal-header">
+            <button class="cal-nav" id="prevMonthBtn" type="button" aria-label="Previous month">◀</button>
+            <span class="cal-month-label" id="calMonthLabel">AUGUST 2026</span>
+            <button class="cal-nav" id="nextMonthBtn" type="button" aria-label="Next month">▶</button>
+          </div>
+          <div class="cal-weekdays">
+            <div>SUN</div><div>MON</div><div>TUE</div><div>WED</div><div>THU</div><div>FRI</div><div>SAT</div>
+          </div>
+          <div class="cal-days" id="calDays"></div>
+        </div>
+
+        <div class="selected-readout" id="selectedDateReadout">
+          SELECTED: Thu, August 6, 2026
+        </div>
+
+        <div class="btn-row">
+          <button class="pixel-btn btn-next" id="toPage3Btn" type="button">NEXT: PICK ACTIVITY ▶</button>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 3: ACTIVITY PICKER ==================== -->
+      <section class="page" id="page3">
+        <div class="sprite-stage" style="min-height: 70px; margin-bottom: 10px;">
+          <div class="sparkle-mini" data-icon="sparkle"></div>
+          <div class="bear-sprite" style="width: 68px; height: 68px;" data-bear="happy"></div>
+          <div class="sparkle-mini" data-icon="sparkle"></div>
+        </div>
+
+        <h1 class="pixel-title">Pick our date activity!</h1>
+
+        <div class="activity-grid" id="activityGrid">
+          <button class="activity-card selected" type="button" data-activity="Surprise Me">
+            <span class="arrow-tag">▶</span>
+            <div class="activity-icon" data-icon="surprise"></div>
+            <span class="activity-name">Surprise Me</span>
+          </button>
+
+          <button class="activity-card" type="button" data-activity="Dinner">
+            <span class="arrow-tag">▶</span>
+            <div class="activity-icon" data-icon="dinner"></div>
+            <span class="activity-name">Dinner</span>
+          </button>
+
+          <button class="activity-card" type="button" data-activity="Movie">
+            <span class="arrow-tag">▶</span>
+            <div class="activity-icon" data-icon="movie"></div>
+            <span class="activity-name">Movie</span>
+          </button>
+
+          <button class="activity-card" type="button" data-activity="Walk">
+            <span class="arrow-tag">▶</span>
+            <div class="activity-icon" data-icon="walk"></div>
+            <span class="activity-name">Walk</span>
+          </button>
+        </div>
+
+        <div class="btn-row">
+          <button class="pixel-btn btn-secondary" id="backToPage2Btn" type="button">◀ BACK</button>
+          <button class="pixel-btn btn-yes" id="toFinalBtn" type="button">CONFIRM DATE ♥</button>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 4: FINAL SCREEN ==================== -->
+      <section class="page" id="page4">
+        <div class="sprite-stage">
+          <div class="bear-sprite" data-bear="happy"></div>
+          <div class="sparkle-mini" data-icon="heart"></div>
+          <div class="bear-sprite alt-bob" data-bear="cream"></div>
+        </div>
+
+        <h1 class="pixel-title">IT'S A DATE!</h1>
+
+        <div class="date-ticket">
+          <div class="ticket-header">
+            <span>★ OFFICIAL DATE PASS ★</span>
+            <span>LVL 99 ♥</span>
+          </div>
+          <div class="ticket-body">
+            <div class="ticket-row">
+              <span class="ticket-label">DATE:</span>
+              <span class="ticket-value" id="finalDateText">Thu, August 6, 2026</span>
+            </div>
+            <div class="ticket-row">
+              <span class="ticket-label">ACTIVITY:</span>
+              <span class="ticket-value" id="finalActivityText">SURPRISE ME</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="dialogue-box">
+          <div class="dialogue-speaker">♥ LOVE NOTE</div>
+          <p class="dialogue-text">
+            Can't wait to spend the day with you! Bring your prettiest smile and get ready for butterflies, laughs, and the cutest memories ever. You're officially my favorite Player 2! ♥
+            <span class="dialogue-cursor">♥</span>
+          </p>
+        </div>
+
+        <div class="btn-row">
+          <button class="pixel-btn btn-secondary" id="celebrateBtn" type="button">★ MORE HEARTS</button>
+          <button class="pixel-btn btn-secondary" id="restartBtn" type="button">↺ REPLAY</button>
+        </div>
+      </section>
     </div>
-  </section>
 
-  <section id="bots">
-    <h2>Bot demos</h2>
-    <div class="rail" aria-label="Active projects terminals">
-      <div class="term" data-lines='[["p","ronin ~ $ ","python init_bot.py"],["o","[ok] trading_bot online"],["o","[ok] market scan running"],["k","chart screenshot sent ✓"]]'>
-        <div class="tbar"><i></i><i></i><i></i><span>trading-bot — zsh</span></div><div class="tbody"></div></div>
-      <div class="term" data-lines='[["p","ronin ~ $ ","python media_dl.py"],["o","yt-dlp: YouTube, TikTok, Reels, music"],["o","ffmpeg: merging streams…"],["k","download complete ✓"]]'>
-        <div class="tbar"><i></i><i></i><i></i><span>media-downloader — zsh</span></div><div class="tbody"></div></div>
-      <div class="term" data-lines='[["p","ronin ~ $ ","python init_bot.py --store"],["o","[ok] Telegram bots loaded"],["o","open: t.me/SN_Telegram_bots_Stores/214"],["k","ready for chats ✓"]]'>
-        <div class="tbar"><i></i><i></i><i></i><span>bot-store — zsh</span></div><div class="tbody"></div></div>
-    </div>
-    <div class="demo">
-      <div>
-        <h3>Try the bots on Telegram</h3>
-        <p>My bot store channel lists the bots I’ve created, with links to open each one.</p>
-      </div>
-      <a class="btn primary" href="https://t.me/SN_Telegram_bots_Stores/214" target="_blank" rel="noopener">Open bot store</a>
-    </div>
-  </section>
+    <footer class="status-footer">
+      <span>HP ♥♥♥♥♥</span>
+      <span id="stageStatus">STAGE 1 / 4</span>
+    </footer>
+  </main>
 
-  <section id="contact">
-    <h2>Find me online</h2>
-    <div class="links">
-      <a class="link" href="https://github.com/Roninopp" target="_blank" rel="noopener"><small>GitHub</small><b>Roninopp</b></a>
-      <a class="link" href="https://t.me/Known_Samurai" target="_blank" rel="noopener"><small>Telegram</small><b>@Known_Samurai</b></a>
-      <a class="link" href="https://instagram.com/vivek_.vishwakrama" target="_blank" rel="noopener"><small>Instagram</small><b>@vivek_.vishwakrama</b></a>
-    </div>
-  </section>
-</main>
+  <script>
+    /* ============================================================
+       1. CRISP 8-BIT PIXEL ART SVGs (Hand-crafted grid sprites)
+       ============================================================ */
+    const PIXEL_SVGS = {
+      heart: (color = '#ff7eb3') => `
+        <svg viewBox="0 0 9 8" shape-rendering="crispEdges" width="100%" height="100%">
+          <rect x="1" y="0" width="2" height="1" fill="#1e1a2b"/>
+          <rect x="6" y="0" width="2" height="1" fill="#1e1a2b"/>
+          <rect x="0" y="1" width="1" height="3" fill="#1e1a2b"/>
+          <rect x="3" y="1" width="1" height="1" fill="#1e1a2b"/>
+          <rect x="5" y="1" width="1" height="1" fill="#1e1a2b"/>
+          <rect x="8" y="1" width="1" height="3" fill="#1e1a2b"/>
+          <rect x="4" y="2" width="1" height="1" fill="#1e1a2b"/>
+          <rect x="1" y="4" width="1" height="1" fill="#1e1a2b"/>
+          <rect x="7" y="4" width="1" height="1" fill="#1e1a2b"/>
+          <rect x="2" y="5" width="1" height="1" fill="#1e1a2b"/>
+          <rect x="6" y="5" width="1" height="1" fill="#1e1a2b"/>
+          <rect x="3" y="6" width="1" height="1" fill="#1e1a2b"/>
+          <rect x="5" y="6" width="1" height="1" fill="#1e1a2b"/>
+          <rect x="4" y="7" width="1" height="1" fill="#1e1a2b"/>
+          <!-- Fill -->
+          <rect x="1" y="1" width="2" height="3" fill="${color}"/>
+          <rect x="6" y="1" width="2" height="3" fill="${color}"/>
+          <rect x="3" y="2" width="1" height="3" fill="${color}"/>
+          <rect x="5" y="2" width="1" height="3" fill="${color}"/>
+          <rect x="4" y="3" width="1" height="4" fill="${color}"/>
+          <rect x="2" y="4" width="5" height="1" fill="${color}"/>
+          <rect x="3" y="5" width="3" height="1" fill="${color}"/>
+          <!-- Pixel shine -->
+          <rect x="1" y="1" width="1" height="1" fill="#ffffff"/>
+        </svg>
+      `,
 
-<footer>© <span id="yr"></span> Ronin. Built with Python and good vibes.</footer>
+      sparkle: (color = '#ffe26a') => `
+        <svg viewBox="0 0 9 9" shape-rendering="crispEdges" width="100%" height="100%">
+          <rect x="4" y="0" width="1" height="1" fill="#1e1a2b"/>
+          <rect x="3" y="1" width="1" height="2" fill="#1e1a2b"/>
+          <rect x="5" y="1" width="1" height="2" fill="#1e1a2b"/>
+          <rect x="1" y="3" width="2" height="1" fill="#1e1a2b"/>
+          <rect x="6" y="3" width="2" height="1" fill="#1e1a2b"/>
+          <rect x="0" y="4" width="1" height="1" fill="#1e1a2b"/>
+          <rect x="8" y="4" width="1" height="1" fill="#1e1a2b"/>
+          <rect x="1" y="5" width="2" height="1" fill="#1e1a2b"/>
+          <rect x="6" y="5" width="2" height="1" fill="#1e1a2b"/>
+          <rect x="3" y="6" width="1" height="2" fill="#1e1a2b"/>
+          <rect x="5" y="6" width="1" height="2" fill="#1e1a2b"/>
+          <rect x="4" y="8" width="1" height="1" fill="#1e1a2b"/>
+          <!-- Fill -->
+          <rect x="4" y="1" width="1" height="7" fill="${color}"/>
+          <rect x="1" y="4" width="7" height="1" fill="${color}"/>
+          <rect x="3" y="3" width="3" height="3" fill="${color}"/>
+          <rect x="4" y="4" width="1" height="1" fill="#ffffff"/>
+        </svg>
+      `,
 
-<script>
-document.getElementById('yr').textContent=new Date().getFullYear();
-const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
-const wait=ms=>new Promise(r=>setTimeout(r,reduce?0:ms));
+      bear: ({ fur = '#d89b6c', innerEar = '#ffb3d1', muzzle = '#fff3de', sad = false } = {}) => `
+        <svg viewBox="0 0 16 16" shape-rendering="crispEdges" width="100%" height="100%">
+          <!-- Ears outline -->
+          <rect x="3" y="1" width="2" height="1" fill="#1e1a2b"/>
+          <rect x="11" y="1" width="2" height="1" fill="#1e1a2b"/>
+          <rect x="2" y="2" width="1" height="2" fill="#1e1a2b"/>
+          <rect x="5" y="2" width="1" height="1" fill="#1e1a2b"/>
+          <rect x="10" y="2" width="1" height="1" fill="#1e1a2b"/>
+          <rect x="13" y="2" width="1" height="2" fill="#1e1a2b"/>
+          <!-- Head top outline -->
+          <rect x="5" y="3" width="6" height="1" fill="#1e1a2b"/>
+          <rect x="3" y="4" width="1" height="1" fill="#1e1a2b"/>
+          <rect x="12" y="4" width="1" height="1" fill="#1e1a2b"/>
+          <!-- Head sides -->
+          <rect x="2" y="5" width="1" height="5" fill="#1e1a2b"/>
+          <rect x="13" y="5" width="1" height="5" fill="#1e1a2b"/>
+          <!-- Neck & body outline -->
+          <rect x="3" y="10" width="1" height="1" fill="#1e1a2b"/>
+          <rect x="12" y="10" width="1" height="1" fill="#1e1a2b"/>
+          <rect x="2" y="11" width="1" height="3" fill="#1e1a2b"/>
+          <rect x="13" y="11" width="1" height="3" fill="#1e1a2b"/>
+          <rect x="3" y="14" width="10" height="1" fill="#1e1a2b"/>
+          <!-- Feet -->
+          <rect x="4" y="15" width="3" height="1" fill="#1e1a2b"/>
+          <rect x="9" y="15" width="3" height="1" fill="#1e1a2b"/>
 
-/* hero chat demo */
-const box=document.getElementById('msgs');
-const script=[
- ['u','/download https://youtu.be/…'],
- ['b','Got it. Fetching with <code>yt-dlp</code> and merging with <code>ffmpeg</code>…'],
- ['b','Done ✅ Your video is ready.'],
- ['u','/analyze BTC'],
- ['b','📈 Market analysis ready. Sending chart screenshot…'],
- ['b','Trend: watch the key level. Chart attached.']
-];
-function add(t,h){const d=document.createElement('div');d.className='m '+t;d.innerHTML=h;box.appendChild(d)}
-(async function play(){
-  for(;;){
-    box.innerHTML='';
-    for(const [t,h] of script){
-      if(t==='b'){
-        const ty=document.createElement('div');ty.className='typing';ty.innerHTML='<i></i><i></i><i></i>';box.appendChild(ty);
-        await wait(900);ty.remove();
-      } else await wait(700);
-      add(t,h);
-    }
-    if(reduce)return;
-    await wait(3500);
-  }
-})();
+          <!-- Ears fill -->
+          <rect x="3" y="2" width="2" height="2" fill="${fur}"/>
+          <rect x="11" y="2" width="2" height="2" fill="${fur}"/>
+          <rect x="4" y="3" width="1" height="1" fill="${innerEar}"/>
+          <rect x="11" y="3" width="1" height="1" fill="${innerEar}"/>
 
-/* media downloader client */
-(function(){
-  const BACKEND_URL = "https://afternoon-oasis-40396-ec6c9551efa3.herokuapp.com";
-  let mode = 'audio';
-  let currentBlobUrl = null;
+          <!-- Head fill -->
+          <rect x="4" y="4" width="8" height="6" fill="${fur}"/>
+          <rect x="3" y="5" width="10" height="5" fill="${fur}"/>
 
-  const tabs = document.querySelectorAll('.tab-btn');
-  const form = document.getElementById('dlForm');
-  const urlInput = document.getElementById('dlUrl');
-  const submitBtn = document.getElementById('dlSubmit');
-  const hint = document.getElementById('dlHint');
-  const statusEl = document.getElementById('dlStatus');
-  const resultEl = document.getElementById('dlResult');
-  const titleEl = document.getElementById('dlTitle');
-  const infoEl = document.getElementById('dlInfo');
-  const saveBtn = document.getElementById('dlSaveBtn');
-  const playerEl = document.getElementById('dlPlayer');
+          <!-- Body fill -->
+          <rect x="4" y="10" width="8" height="4" fill="${fur}"/>
+          <rect x="3" y="11" width="10" height="3" fill="${fur}"/>
 
-  tabs.forEach(btn => {
-    btn.addEventListener('click', () => {
-      tabs.forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      mode = btn.dataset.mode;
-      if (mode === 'audio') {
-        hint.textContent = 'Mode: Extract audio via yt-dlp + convert to MP3 with ffmpeg';
-        urlInput.placeholder = 'Paste YouTube / YT Music URL (e.g. https://music.youtube.com/watch?v=...)';
-      } else {
-        hint.textContent = 'Mode: Download Instagram Reel via yt-dlp + ensure H.264/AAC MP4 via ffmpeg';
-        urlInput.placeholder = 'Paste Instagram Reel URL (e.g. https://www.instagram.com/reel/...)';
+          <!-- Muzzle -->
+          <rect x="6" y="7" width="4" height="3" fill="${muzzle}"/>
+          <!-- Nose -->
+          <rect x="7" y="7" width="2" height="1" fill="#1e1a2b"/>
+          ${sad
+            ? `<rect x="7" y="9" width="2" height="1" fill="#1e1a2b"/>`
+            : `<rect x="7" y="8" width="2" height="1" fill="#ff7eb3"/>`
+          }
+
+          <!-- Eyes -->
+          <rect x="5" y="6" width="1" height="1" fill="#1e1a2b"/>
+          <rect x="10" y="6" width="1" height="1" fill="#1e1a2b"/>
+
+          <!-- Cheeks or Tears -->
+          ${sad
+            ? `
+              <rect x="5" y="7" width="1" height="2" fill="#8cc9f7"/>
+              <rect x="10" y="7" width="1" height="2" fill="#8cc9f7"/>
+            `
+            : `
+              <rect x="4" y="7" width="1" height="1" fill="#ff8fb8"/>
+              <rect x="11" y="7" width="1" height="1" fill="#ff8fb8"/>
+            `
+          }
+
+          <!-- Cute heart held on tummy -->
+          <rect x="6" y="11" width="1" height="1" fill="#ff7eb3"/>
+          <rect x="9" y="11" width="1" height="1" fill="#ff7eb3"/>
+          <rect x="6" y="12" width="4" height="1" fill="#ff7eb3"/>
+          <rect x="7" y="13" width="2" height="1" fill="#ff7eb3"/>
+        </svg>
+      `,
+
+      surprise: () => `
+        <svg viewBox="0 0 16 16" shape-rendering="crispEdges" width="100%" height="100%">
+          <!-- Gift bow -->
+          <rect x="5" y="2" width="2" height="2" fill="#ff7eb3"/>
+          <rect x="9" y="2" width="2" height="2" fill="#ff7eb3"/>
+          <rect x="7" y="3" width="2" height="1" fill="#1e1a2b"/>
+          <!-- Box outline -->
+          <rect x="2" y="4" width="12" height="3" fill="#1e1a2b"/>
+          <rect x="3" y="7" width="10" height="7" fill="#1e1a2b"/>
+          <!-- Lid fill -->
+          <rect x="3" y="5" width="10" height="1" fill="#ffe26a"/>
+          <!-- Body fill -->
+          <rect x="4" y="7" width="8" height="6" fill="#fff2a6"/>
+          <!-- Ribbon -->
+          <rect x="7" y="5" width="2" height="8" fill="#ff7eb3"/>
+          <rect x="4" y="9" width="8" height="2" fill="#ff7eb3"/>
+        </svg>
+      `,
+
+      dinner: () => `
+        <svg viewBox="0 0 16 16" shape-rendering="crispEdges" width="100%" height="100%">
+          <!-- Cute pixel cupcake / dinner treat -->
+          <rect x="7" y="1" width="2" height="2" fill="#ff7eb3"/>
+          <rect x="5" y="3" width="6" height="1" fill="#1e1a2b"/>
+          <rect x="3" y="4" width="10" height="4" fill="#1e1a2b"/>
+          <rect x="4" y="4" width="8" height="3" fill="#ffb3d1"/>
+          <rect x="5" y="5" width="1" height="1" fill="#ffffff"/>
+          <rect x="10" y="5" width="1" height="1" fill="#ffe26a"/>
+          <!-- Cup base -->
+          <rect x="4" y="8" width="8" height="5" fill="#1e1a2b"/>
+          <rect x="5" y="8" width="6" height="4" fill="#b8e1ff"/>
+          <rect x="6" y="9" width="1" height="3" fill="#8cc9f7"/>
+          <rect x="9" y="9" width="1" height="3" fill="#8cc9f7"/>
+          <!-- Plate -->
+          <rect x="2" y="13" width="12" height="2" fill="#1e1a2b"/>
+          <rect x="3" y="13" width="10" height="1" fill="#ffffff"/>
+        </svg>
+      `,
+
+      movie: () => `
+        <svg viewBox="0 0 16 16" shape-rendering="crispEdges" width="100%" height="100%">
+          <!-- Popcorn kernels -->
+          <rect x="4" y="2" width="8" height="4" fill="#1e1a2b"/>
+          <rect x="5" y="3" width="6" height="2" fill="#fff2a6"/>
+          <rect x="6" y="2" width="2" height="2" fill="#ffffff"/>
+          <rect x="9" y="3" width="2" height="2" fill="#ffe26a"/>
+          <!-- Striped bucket -->
+          <rect x="3" y="6" width="10" height="8" fill="#1e1a2b"/>
+          <rect x="4" y="7" width="8" height="6" fill="#ffffff"/>
+          <rect x="5" y="7" width="2" height="6" fill="#ff7eb3"/>
+          <rect x="9" y="7" width="2" height="6" fill="#ff7eb3"/>
+        </svg>
+      `,
+
+      walk: () => `
+        <svg viewBox="0 0 16 16" shape-rendering="crispEdges" width="100%" height="100%">
+          <!-- Cute pixel cherry blossom tree -->
+          <rect x="4" y="2" width="8" height="7" fill="#1e1a2b"/>
+          <rect x="3" y="4" width="10" height="4" fill="#1e1a2b"/>
+          <rect x="5" y="3" width="6" height="5" fill="#ffb3d1"/>
+          <rect x="4" y="5" width="8" height="2" fill="#ffb3d1"/>
+          <rect x="6" y="4" width="2" height="1" fill="#ffffff"/>
+          <rect x="9" y="6" width="2" height="1" fill="#ff7eb3"/>
+          <!-- Trunk -->
+          <rect x="6" y="9" width="4" height="5" fill="#1e1a2b"/>
+          <rect x="7" y="9" width="2" height="4" fill="#d89b6c"/>
+          <!-- Grass -->
+          <rect x="2" y="13" width="12" height="2" fill="#1e1a2b"/>
+          <rect x="3" y="13" width="10" height="1" fill="#a8e6cf"/>
+        </svg>
+      `
+    };
+
+    /* ============================================================
+       2. RETRO 8-BIT WEB AUDIO SYNTHESIZER
+       ============================================================ */
+    let soundEnabled = true;
+    let audioCtx = null;
+
+    function playTone(freq, duration = 0.08, type = 'square', delay = 0) {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime + delay);
+        gain.gain.setValueAtTime(0.06, audioCtx.currentTime + delay);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + delay + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(audioCtx.currentTime + delay);
+        osc.stop(audioCtx.currentTime + delay + duration);
+      } catch (e) {
+        // Ignore audio errors on restricted browsers
       }
+    }
+
+    const sfx = {
+      click: () => playTone(660, 0.06, 'square'),
+      dodge: () => {
+        playTone(320, 0.06, 'square', 0);
+        playTone(220, 0.08, 'square', 0.05);
+      },
+      yes: () => {
+        playTone(523.25, 0.08, 'square', 0);
+        playTone(659.25, 0.08, 'square', 0.08);
+        playTone(783.99, 0.08, 'square', 0.16);
+        playTone(1046.5, 0.18, 'square', 0.24);
+      },
+      fanfare: () => {
+        const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
+        const times = [0, 0.09, 0.18, 0.27, 0.40, 0.50];
+        notes.forEach((n, i) => playTone(n, i === notes.length - 1 ? 0.28 : 0.09, 'square', times[i]));
+      }
+    };
+
+    document.getElementById('soundToggle').addEventListener('click', (e) => {
+      soundEnabled = !soundEnabled;
+      e.target.textContent = soundEnabled ? '♪ SFX: ON' : '♪ SFX: OFF';
+      if (soundEnabled) sfx.click();
     });
-  });
 
-  function setStatus(msg, type = '') {
-    statusEl.textContent = msg;
-    statusEl.className = 'dl-status show' + (type ? ' ' + type : '');
-  }
+    /* ============================================================
+       3. HYDRATE SPRITES & FLOATING BACKGROUND DECORATIONS
+       ============================================================ */
+    function initSprites() {
+      document.getElementById('titleHeartIcon').innerHTML =
+        `<span style="display:inline-block;width:16px;height:14px;vertical-align:middle;">${PIXEL_SVGS.heart('#ff7eb3')}</span>`;
 
-  function parseFilename(disposition, fallback) {
-    if (!disposition) return fallback;
-    const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';\n]+)["']?/i);
-    return match ? decodeURIComponent(match[1]) : fallback;
-  }
+      document.getElementById('page1Bear').innerHTML = PIXEL_SVGS.bear({ sad: false });
 
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const url = urlInput.value.trim();
-    const base = BACKEND_URL.replace(/\/+$/, '');
-    if (!url) return;
-
-    submitBtn.disabled = true;
-    submitBtn.textContent = 'Processing…';
-    resultEl.classList.remove('show');
-    setStatus('Sending URL to backend worker (yt-dlp + ffmpeg)...');
-
-    try {
-      const res = await fetch(`${base}/api/download`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url, mode })
+      document.querySelectorAll('[data-bear="happy"]').forEach(el => {
+        el.innerHTML = PIXEL_SVGS.bear({ sad: false });
+      });
+      document.querySelectorAll('[data-bear="cream"]').forEach(el => {
+        el.innerHTML = PIXEL_SVGS.bear({ fur: '#fff3df', innerEar: '#ffb3d1', muzzle: '#ffffff', sad: false });
       });
 
-      if (!res.ok) {
-        let errMsg = `Server error (${res.status})`;
-        try {
-          const data = await res.json();
-          if (data.detail) errMsg = data.detail;
-        } catch (_) {}
-        throw new Error(errMsg);
-      }
+      document.querySelectorAll('[data-icon="sparkle"]').forEach(el => {
+        el.innerHTML = PIXEL_SVGS.sparkle('#ffe26a');
+      });
+      document.querySelectorAll('[data-icon="heart"]').forEach(el => {
+        el.innerHTML = PIXEL_SVGS.heart('#ff7eb3');
+      });
+      document.querySelectorAll('[data-icon="surprise"]').forEach(el => {
+        el.innerHTML = PIXEL_SVGS.surprise();
+      });
+      document.querySelectorAll('[data-icon="dinner"]').forEach(el => {
+        el.innerHTML = PIXEL_SVGS.dinner();
+      });
+      document.querySelectorAll('[data-icon="movie"]').forEach(el => {
+        el.innerHTML = PIXEL_SVGS.movie();
+      });
+      document.querySelectorAll('[data-icon="walk"]').forEach(el => {
+        el.innerHTML = PIXEL_SVGS.walk();
+      });
 
-      const blob = await res.blob();
-      if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl);
-      currentBlobUrl = URL.createObjectURL(blob);
+      // Populate floating hearts & sparkles around viewport
+      const bg = document.getElementById('floatingBg');
+      const items = [
+        { type: 'heart', color: '#ff7eb3', left: '6%', top: '12%', size: 28, delay: '0s' },
+        { type: 'sparkle', color: '#ffe26a', left: '88%', top: '10%', size: 26, delay: '0.5s' },
+        { type: 'heart', color: '#8cc9f7', left: '12%', top: '78%', size: 24, delay: '1.1s' },
+        { type: 'sparkle', color: '#ffffff', left: '85%', top: '75%', size: 28, delay: '0.8s' },
+        { type: 'heart', color: '#ffb3d1', left: '92%', top: '42%', size: 22, delay: '1.5s' },
+        { type: 'sparkle', color: '#ffe26a', left: '5%', top: '46%', size: 24, delay: '0.3s' },
+        { type: 'heart', color: '#ff7eb3', left: '24%', top: '8%', size: 20, delay: '1.8s' },
+        { type: 'sparkle', color: '#b8e1ff', left: '72%', top: '88%', size: 24, delay: '1.2s' }
+      ];
 
-      const fallbackName = mode === 'audio' ? 'track.mp3' : 'reel.mp4';
-      const filename = parseFilename(res.headers.get('content-disposition'), fallbackName);
-      const headerTitle = res.headers.get('x-media-title') || filename;
-      const sizeMb = (blob.size / (1024 * 1024)).toFixed(2);
+      items.forEach(item => {
+        const div = document.createElement('div');
+        div.className = 'float-item';
+        div.style.left = item.left;
+        div.style.top = item.top;
+        div.style.width = item.size + 'px';
+        div.style.height = item.size + 'px';
+        div.style.animationDelay = item.delay;
+        div.innerHTML = item.type === 'heart'
+          ? PIXEL_SVGS.heart(item.color)
+          : PIXEL_SVGS.sparkle(item.color);
+        bg.appendChild(div);
+      });
+    }
 
-      titleEl.textContent = headerTitle;
-      infoEl.textContent = `${mode === 'audio' ? 'MP3 Audio' : 'MP4 Video'} • ${sizeMb} MB • ${filename}`;
-      saveBtn.href = currentBlobUrl;
-      saveBtn.download = filename;
+    /* ============================================================
+       4. PAGE NAVIGATION & CONFETTI
+       ============================================================ */
+    const pages = ['page1', 'page2', 'page3', 'page4'];
 
-      playerEl.innerHTML = '';
-      if (mode === 'audio') {
-        const audio = document.createElement('audio');
-        audio.controls = true;
-        audio.src = currentBlobUrl;
-        playerEl.appendChild(audio);
+    function showPage(index) {
+      pages.forEach((id, i) => {
+        document.getElementById(id).classList.toggle('active', i === index);
+      });
+      document.getElementById('stageStatus').textContent = `STAGE ${index + 1} / 4`;
+
+      // Hide floating "No" button if we moved past Page 1
+      if (index !== 0) {
+        noBtn.style.display = 'none';
       } else {
-        const video = document.createElement('video');
-        video.controls = true;
-        video.playsInline = true;
-        video.src = currentBlobUrl;
-        playerEl.appendChild(video);
+        resetNoButton();
+      }
+    }
+
+    function launchPixelConfetti(count = 26) {
+      const colors = ['#ff7eb3', '#ffe26a', '#8cc9f7', '#ffb3d1', '#ffffff'];
+      for (let i = 0; i < count; i++) {
+        const piece = document.createElement('div');
+        piece.className = 'pixel-confetti';
+        const isHeart = Math.random() > 0.35;
+        const size = 16 + Math.floor(Math.random() * 14);
+        const color = colors[Math.floor(Math.random() * colors.length)];
+        piece.style.left = Math.random() * 96 + 'vw';
+        piece.style.width = size + 'px';
+        piece.style.height = size + 'px';
+        piece.style.animationDuration = (2.2 + Math.random() * 2.2) + 's';
+        piece.style.animationDelay = (Math.random() * 0.5) + 's';
+        piece.innerHTML = isHeart ? PIXEL_SVGS.heart(color) : PIXEL_SVGS.sparkle(color);
+        document.body.appendChild(piece);
+        setTimeout(() => piece.remove(), 5000);
+      }
+    }
+
+    /* ============================================================
+       5. PAGE 1: DODGING "NO" BUTTON & PLEADING MESSAGES
+       ============================================================ */
+    const noMessages = [
+      "Are you sure?",
+      "Better say yes!",
+      "Babe please :(",
+      "Don't do this I'm gonna cry",
+      "Heart broken <3"
+    ];
+
+    let noDodgeCount = 0;
+    const yesBtn = document.getElementById('yesBtn');
+    const noBtn = document.getElementById('noBtn');
+    const noMessageText = document.getElementById('noMessageText');
+    const page1Bear = document.getElementById('page1Bear');
+
+    function dodgeNoButton(e) {
+      if (e) e.preventDefault();
+      sfx.dodge();
+
+      // Switch bear to sad/pleading sprite
+      page1Bear.innerHTML = PIXEL_SVGS.bear({ sad: true });
+
+      // Update retro dialogue text
+      const msg = noMessages[noDodgeCount % noMessages.length];
+      noMessageText.textContent = msg;
+      noDodgeCount++;
+
+      // Gently grow the Yes button up to a safe cap
+      const yesScale = Math.min(1 + noDodgeCount * 0.06, 1.32);
+      yesBtn.style.transform = `scale(${yesScale})`;
+
+      // Move No button to fixed positioning within safe viewport bounds
+      const btnRect = noBtn.getBoundingClientRect();
+      const yesRect = yesBtn.getBoundingClientRect();
+      const pad = 20;
+      const maxX = Math.max(pad, window.innerWidth - btnRect.width - pad);
+      const maxY = Math.max(pad, window.innerHeight - btnRect.height - pad);
+
+      let newX = pad;
+      let newY = pad;
+      let attempts = 0;
+
+      while (attempts < 30) {
+        newX = pad + Math.random() * (maxX - pad);
+        newY = pad + Math.random() * (maxY - pad);
+
+        const distFromCurrent = Math.hypot(newX - btnRect.left, newY - btnRect.top);
+        const overlapsYes =
+          newX < yesRect.right + 20 &&
+          newX + btnRect.width > yesRect.left - 20 &&
+          newY < yesRect.bottom + 20 &&
+          newY + btnRect.height > yesRect.top - 20;
+
+        if (distFromCurrent > 110 && !overlapsYes) break;
+        attempts++;
       }
 
-      resultEl.classList.add('show');
-      setStatus('Ready! Preview below or click "Save Download" to save to your device.', 'ok');
-    } catch (err) {
-      const isNetwork = err.message.includes('Failed to fetch') || err.message.includes('NetworkError');
-      setStatus(
-        isNetwork
-          ? 'Could not reach backend server. Check that your Heroku web dyno is awake and try again.'
-          : `Error: ${err.message}`,
-        'err'
-      );
-    } finally {
-      submitBtn.disabled = false;
-      submitBtn.textContent = 'Fetch & Prepare';
+      noBtn.style.position = 'fixed';
+      noBtn.style.left = `${Math.round(newX)}px`;
+      noBtn.style.top = `${Math.round(newY)}px`;
     }
-  });
-})();
 
-/* terminal modules: type when scrolled into view */
-function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;')}
-async function typeTerm(el){
-  const body=el.querySelector('.tbody'),lines=JSON.parse(el.dataset.lines);
-  body.innerHTML='';
-  for(const [cls,a,b] of lines){
-    const row=document.createElement('div');body.appendChild(row);
-    if(cls==='p'){
-      row.innerHTML='<span class="p">'+esc(a)+'</span><span class="t"></span><span class="caret"></span>';
-      const t=row.querySelector('.t');
-      for(const ch of b){t.textContent+=ch;await wait(45)}
-      await wait(350);row.querySelector('.caret').remove();
-    } else {
-      row.className=cls;row.textContent=a;await wait(400);
+    function resetNoButton() {
+      noDodgeCount = 0;
+      noBtn.style.display = 'inline-block';
+      noBtn.style.position = 'static';
+      noBtn.style.left = '';
+      noBtn.style.top = '';
+      yesBtn.style.transform = '';
+      page1Bear.innerHTML = PIXEL_SVGS.bear({ sad: false });
+      noMessageText.textContent = "I saved a special quest just for the two of us... what do you say?";
     }
-  }
-  const c=document.createElement('span');c.className='caret';body.lastChild.appendChild(c);
-}
-const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){io.unobserve(e.target);typeTerm(e.target)}}),{threshold:.4});
-document.querySelectorAll('.term').forEach(t=>io.observe(t));
 
-/* layered glowing sakura */
-(function(){
-  if(reduce)return;
-  const cv=document.getElementById('petals'),cx=cv.getContext('2d');
-  let W,H,ps=[];
-  function size(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;cx.setTransform(d,0,0,d,0,0)}
-  size();addEventListener('resize',size);
-  function mk(init){const z=Math.random();return{z,x:Math.random()*W,y:init?Math.random()*H:-20,r:3+z*7,s:.25+z*.9,d:Math.random()*6.28,a:.18+z*.45,c:Math.random()<.25?'#3fa9f5':'#ff5e97'}}
-  const N=innerWidth<700?20:38;
-  for(let i=0;i<N;i++)ps.push(mk(true));
-  ps.sort((a,b)=>a.z-b.z);
-  (function tick(){
-    cx.clearRect(0,0,W,H);
-    for(const p of ps){
-      p.y+=p.s;p.d+=.015+p.z*.01;p.x+=Math.sin(p.d)*.45;
-      if(p.y>H+20){Object.assign(p,mk(false))}
-      cx.save();cx.translate(p.x,p.y);cx.rotate(p.d);cx.globalAlpha=p.a;cx.fillStyle=p.c;cx.shadowColor=p.c;cx.shadowBlur=6+p.z*12;
-      cx.beginPath();cx.ellipse(0,0,p.r,p.r*.55,0,0,6.283);cx.fill();cx.restore();
+    noBtn.addEventListener('mouseenter', dodgeNoButton);
+    noBtn.addEventListener('touchstart', dodgeNoButton, { passive: false });
+    noBtn.addEventListener('click', dodgeNoButton);
+
+    yesBtn.addEventListener('click', () => {
+      sfx.yes();
+      launchPixelConfetti(22);
+      showPage(1);
+    });
+
+    /* ============================================================
+       6. PAGE 2: PIXEL CALENDAR (Default: Thu, August 6, 2026)
+       ============================================================ */
+    const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const MONTH_NAMES = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'
+    ];
+
+    // Default date: Thu, August 6, 2026
+    let selectedDate = new Date(2026, 7, 6);
+    let viewYear = 2026;
+    let viewMonth = 7; // August (0-indexed)
+
+    function formatDate(date) {
+      return `${DAY_NAMES[date.getDay()]}, ${MONTH_NAMES[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`;
     }
-    requestAnimationFrame(tick);
-  })();
-})();
-</script>
+
+    function renderCalendar() {
+      const monthLabel = document.getElementById('calMonthLabel');
+      const calDays = document.getElementById('calDays');
+      monthLabel.textContent = `${MONTH_NAMES[viewMonth].toUpperCase()} ${viewYear}`;
+      calDays.innerHTML = '';
+
+      const firstDayIndex = new Date(viewYear, viewMonth, 1).getDay();
+      const totalDays = new Date(viewYear, viewMonth + 1, 0).getDate();
+
+      // Blank cells before the 1st
+      for (let i = 0; i < firstDayIndex; i++) {
+        const blank = document.createElement('div');
+        blank.className = 'cal-day empty';
+        calDays.appendChild(blank);
+      }
+
+      // Day buttons
+      for (let d = 1; d <= totalDays; d++) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'cal-day';
+        btn.textContent = d;
+
+        const isSelected =
+          selectedDate.getFullYear() === viewYear &&
+          selectedDate.getMonth() === viewMonth &&
+          selectedDate.getDate() === d;
+
+        if (isSelected) btn.classList.add('selected');
+
+        btn.addEventListener('click', () => {
+          sfx.click();
+          selectedDate = new Date(viewYear, viewMonth, d);
+          document.getElementById('selectedDateReadout').textContent =
+            `SELECTED: ${formatDate(selectedDate)}`;
+          renderCalendar();
+        });
+
+        calDays.appendChild(btn);
+      }
+    }
+
+    document.getElementById('prevMonthBtn').addEventListener('click', () => {
+      sfx.click();
+      viewMonth--;
+      if (viewMonth < 0) {
+        viewMonth = 11;
+        viewYear--;
+      }
+      renderCalendar();
+    });
+
+    document.getElementById('nextMonthBtn').addEventListener('click', () => {
+      sfx.click();
+      viewMonth++;
+      if (viewMonth > 11) {
+        viewMonth = 0;
+        viewYear++;
+      }
+      renderCalendar();
+    });
+
+    document.getElementById('toPage3Btn').addEventListener('click', () => {
+      sfx.click();
+      showPage(2);
+    });
+
+    /* ============================================================
+       7. PAGE 3: ACTIVITY PICKER & PAGE 4: FINAL SCREEN
+       ============================================================ */
+    let selectedActivity = 'Surprise Me';
+
+    document.querySelectorAll('.activity-card').forEach(card => {
+      card.addEventListener('click', () => {
+        sfx.click();
+        document.querySelectorAll('.activity-card').forEach(c => c.classList.remove('selected'));
+        card.classList.add('selected');
+        selectedActivity = card.dataset.activity;
+      });
+    });
+
+    document.getElementById('backToPage2Btn').addEventListener('click', () => {
+      sfx.click();
+      showPage(1);
+    });
+
+    document.getElementById('toFinalBtn').addEventListener('click', () => {
+      document.getElementById('finalDateText').textContent = formatDate(selectedDate);
+      document.getElementById('finalActivityText').textContent = selectedActivity.toUpperCase();
+      sfx.fanfare();
+      showPage(3);
+      launchPixelConfetti(38);
+    });
+
+    document.getElementById('celebrateBtn').addEventListener('click', () => {
+      sfx.yes();
+      launchPixelConfetti(30);
+    });
+
+    document.getElementById('restartBtn').addEventListener('click', () => {
+      sfx.click();
+      selectedDate = new Date(2026, 7, 6);
+      viewYear = 2026;
+      viewMonth = 7;
+      selectedActivity = 'Surprise Me';
+      document.getElementById('selectedDateReadout').textContent =
+        `SELECTED: ${formatDate(selectedDate)}`;
+      document.querySelectorAll('.activity-card').forEach(c => {
+        c.classList.toggle('selected', c.dataset.activity === 'Surprise Me');
+      });
+      renderCalendar();
+      showPage(0);
+    });
+
+    // Boot up
+    initSprites();
+    renderCalendar();
+  </script>
 </body>
 </html>
-
