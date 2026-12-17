@@ -17,6 +17,8 @@ import { CharacterAvatar } from '../player/CharacterAvatar';
 import { FlashlightSystem } from '../player/FlashlightSystem';
 import { InputManager } from '../player/InputManager';
 import { PlayerController } from '../player/PlayerController';
+import { CombatTargetRegistry } from '../weapons/CombatTargetRegistry';
+import { STUDY_PISTOL_PICKUP_ID, WeaponSystem } from '../weapons/WeaponSystem';
 import { WorldManager } from '../world/WorldManager';
 import { HudController } from '../ui/HudController';
 import { LocalStorageSaveRepository, type ISaveRepository } from '../ui/SaveRepository';
@@ -42,17 +44,21 @@ export class GameApp {
   private playerController: PlayerController | null = null;
   private cameraRig: CameraRig | null = null;
   private flashlight: FlashlightSystem | null = null;
+  private combatTargets: CombatTargetRegistry | null = null;
+  private weaponSystem: WeaponSystem | null = null;
 
   private characterAssetMode: CharacterAssetMode = 'fallback-rig';
   private lastEmittedState: PlayerLocomotionState | null = null;
   private lastEmittedZone: WorldZoneName | null = null;
   private activeInteractPrompt: InteractPromptPayload | null = null;
+  private forceFaceCamera = false;
   private readonly cameraAnchorScratch = new Vector3();
 
   private isPaused = false;
   private lastFrameTime = 0;
   private lastDiagTick = 0;
   private lastVitalsTick = 0;
+  private lastWeaponHudTick = 0;
   private lastAdaptiveTick = 0;
   private readonly onVisibilityChangeBound: () => void;
 
@@ -103,7 +109,7 @@ export class GameApp {
 
       this.bus.emit('loading:progress', {
         percent: 82,
-        message: 'Loading rigged 3D survivor & flashlight…',
+        message: 'Loading survivor, flashlight & combat weapons…',
       });
       this.inputManager = new InputManager(this.canvas);
       this.touchControls = new TouchControlsUI(this.inputManager, this.settings.showTouchControls);
@@ -120,8 +126,20 @@ export class GameApp {
       );
       this.cameraRig = new CameraRig(this.scene, this.physicsManager);
 
+      this.combatTargets = new CombatTargetRegistry();
+      const targetCasters = this.combatTargets.spawnPhase4PracticeTargets(this.scene);
+      this.worldManager.registerShadowCasters(targetCasters);
+
+      this.weaponSystem = new WeaponSystem(
+        this.scene,
+        this.physicsManager,
+        this.combatTargets,
+        this.characterAvatar.getWeaponAttachNode(),
+      );
+
       this.flashlight = new FlashlightSystem(this.scene, preset);
       this.flashlight.registerShadowCasters(this.worldManager.getFlashlightShadowCasters());
+      this.flashlight.registerShadowCasters(targetCasters);
       // Refresh frozen world/house materials once so they bind the newly created flashlight SpotLight
       this.worldManager.refreshFrozenMaterials();
 
@@ -132,6 +150,7 @@ export class GameApp {
       this.bus.emit('player:state', { state: this.playerController.getLocomotionState() });
       this.bus.emit('player:flashlight', { enabled: this.flashlight.isEnabled() });
       this.bus.emit('world:zone', { zone: this.worldManager.getCurrentZone() });
+      this.bus.emit('combat:weapon', this.weaponSystem.getHudSnapshot());
       this.bus.emit('loading:progress', { percent: 100, message: 'Ready' });
       this.bus.emit('loading:ready', { havokReady: this.physicsManager.isReady() });
 
@@ -188,11 +207,19 @@ export class GameApp {
         this.bus.emit('player:flashlight', { enabled: isOn });
       }
 
-      if (inputState.interactRequested && this.activeInteractPrompt && this.worldManager) {
-        this.worldManager.triggerInteract(this.activeInteractPrompt.id);
+      if (inputState.interactRequested && this.activeInteractPrompt) {
+        if (this.activeInteractPrompt.id === STUDY_PISTOL_PICKUP_ID && this.weaponSystem) {
+          const picked = this.weaponSystem.tryCollectPickup(this.activeInteractPrompt.id);
+          if (picked.collected && picked.toastMessage) {
+            this.bus.emit('combat:toast', { message: picked.toastMessage });
+            this.bus.emit('combat:weapon', this.weaponSystem.getHudSnapshot());
+          }
+        } else {
+          this.worldManager?.triggerInteract(this.activeInteractPrompt.id);
+        }
       }
 
-      this.playerController.update(dt, inputState, this.cameraRig.getYaw());
+      this.playerController.update(dt, inputState, this.cameraRig.getYaw(), this.forceFaceCamera);
 
       const anchor = this.playerController.getCameraAnchorPosition(this.cameraAnchorScratch);
       this.cameraRig.update(
@@ -205,11 +232,64 @@ export class GameApp {
 
       const feetPos = this.playerController.getFeetPosition();
       const aimDir = this.cameraRig.camera.getDirection(Vector3.Forward());
+      const camRight = this.cameraRig.camera.getDirection(Vector3.Right());
+      const camUp = this.cameraRig.camera.getDirection(Vector3.Up());
+
+      if (this.weaponSystem) {
+        const weaponStep = this.weaponSystem.update({
+          dt,
+          playerFeetPos: feetPos,
+          playerMoveSpeed: this.playerController.getHorizontalSpeed(),
+          cameraPosition: this.cameraRig.camera.position,
+          cameraForward: aimDir,
+          cameraRight: camRight,
+          cameraUp: camUp,
+          cameraYaw: this.cameraRig.getYaw(),
+          wantsAim: inputState.wantsAim,
+          attackRequested: inputState.attackRequested,
+          reloadRequested: inputState.reloadRequested,
+          swapRequested: inputState.swapWeaponRequested,
+          selectSlot: inputState.selectWeaponSlot,
+          vitals: this.playerController.vitals,
+        });
+
+        this.forceFaceCamera = weaponStep.forceFaceCamera;
+        this.cameraRig.setAiming(weaponStep.isAiming);
+        if (weaponStep.recoilPitchRad !== 0 || weaponStep.recoilYawRad !== 0) {
+          this.cameraRig.addRecoil(weaponStep.recoilPitchRad, weaponStep.recoilYawRad);
+        }
+        if (weaponStep.hitEvent) {
+          this.bus.emit('combat:hit', weaponStep.hitEvent);
+        }
+
+        const vitalsSnap = this.playerController.vitals.getSnapshot();
+        this.touchControls?.syncButtonStates(
+          this.playerController.getIsCrouching(),
+          vitalsSnap.exhausted,
+          this.flashlight?.isEnabled() ?? false,
+          weaponStep.hud,
+        );
+
+        if (now - this.lastWeaponHudTick >= 70 || inputState.attackRequested || inputState.swapWeaponRequested) {
+          this.lastWeaponHudTick = now;
+          this.bus.emit('combat:weapon', weaponStep.hud);
+        }
+
+        if (now - this.lastVitalsTick >= 100) {
+          this.lastVitalsTick = now;
+          this.bus.emit('player:vitals', vitalsSnap);
+        }
+      }
+
+      this.combatTargets?.update(dt);
       this.flashlight?.update(dt, feetPos, this.playerController.getIsCrouching(), aimDir);
       this.worldManager?.update(dt, feetPos);
 
-      // Contextual door interact prompt
-      const nextPrompt = this.worldManager?.getNearestInteractPrompt(feetPos) ?? null;
+      // Prioritize Back Study pistol pickup when standing at the desk, otherwise nearest house door
+      const pickupPrompt = this.weaponSystem?.getNearestPickupPrompt(feetPos) ?? null;
+      const doorPrompt = this.worldManager?.getNearestInteractPrompt(feetPos) ?? null;
+      const nextPrompt = pickupPrompt ?? doorPrompt;
+
       if (
         nextPrompt?.id !== this.activeInteractPrompt?.id ||
         nextPrompt?.label !== this.activeInteractPrompt?.label
@@ -225,22 +305,10 @@ export class GameApp {
         this.bus.emit('world:zone', { zone: nextZone });
       }
 
-      const vitalsSnap = this.playerController.vitals.getSnapshot();
-      this.touchControls?.syncButtonStates(
-        this.playerController.getIsCrouching(),
-        vitalsSnap.exhausted,
-        this.flashlight?.isEnabled() ?? false,
-      );
-
       const nextState = this.playerController.getLocomotionState();
       if (nextState !== this.lastEmittedState) {
         this.lastEmittedState = nextState;
         this.bus.emit('player:state', { state: nextState });
-      }
-
-      if (now - this.lastVitalsTick >= 100) {
-        this.lastVitalsTick = now;
-        this.bus.emit('player:vitals', vitalsSnap);
       }
     }
 
@@ -296,6 +364,8 @@ export class GameApp {
 
   public dispose(): void {
     document.removeEventListener('visibilitychange', this.onVisibilityChangeBound);
+    this.weaponSystem?.dispose();
+    this.combatTargets?.dispose();
     this.flashlight?.dispose();
     this.touchControls?.dispose();
     this.inputManager?.dispose();
