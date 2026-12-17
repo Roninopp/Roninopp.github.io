@@ -1,13 +1,23 @@
 import { Scene } from '@babylonjs/core/scene';
 import { SceneInstrumentation } from '@babylonjs/core/Instrumentation/sceneInstrumentation';
-import { PERFORMANCE_TARGETS } from '../config/gameConstants';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { PERFORMANCE_TARGETS, WORLD_CONFIG } from '../config/gameConstants';
 import { GRAPHICS_PRESETS } from '../config/graphicsPresets';
 import { checkRuntimeCapabilities } from '../config/platform';
-import type { GameEventMap, UserSettings } from '../types/events';
+import type {
+  CharacterAssetMode,
+  GameEventMap,
+  PlayerLocomotionState,
+  UserSettings,
+} from '../types/events';
 import { CameraRig } from '../player/CameraRig';
+import { CharacterAvatar } from '../player/CharacterAvatar';
+import { InputManager } from '../player/InputManager';
+import { PlayerController } from '../player/PlayerController';
 import { WorldManager } from '../world/WorldManager';
 import { HudController } from '../ui/HudController';
 import { LocalStorageSaveRepository, type ISaveRepository } from '../ui/SaveRepository';
+import { TouchControlsUI } from '../ui/TouchControlsUI';
 import { EngineManager } from './EngineManager';
 import { EventBus } from './EventBus';
 import { PhysicsManager } from './PhysicsManager';
@@ -22,11 +32,21 @@ export class GameApp {
   private scene: Scene | null = null;
   private instrumentation: SceneInstrumentation | null = null;
   private physicsManager: PhysicsManager | null = null;
-  private cameraRig: CameraRig | null = null;
   private worldManager: WorldManager | null = null;
+  private inputManager: InputManager | null = null;
+  private touchControls: TouchControlsUI | null = null;
+  private characterAvatar: CharacterAvatar | null = null;
+  private playerController: PlayerController | null = null;
+  private cameraRig: CameraRig | null = null;
+
+  private characterAssetMode: CharacterAssetMode = 'fallback-rig';
+  private lastEmittedState: PlayerLocomotionState | null = null;
+  private readonly cameraAnchorScratch = new Vector3();
 
   private isPaused = false;
+  private lastFrameTime = 0;
   private lastDiagTick = 0;
+  private lastVitalsTick = 0;
   private lastAdaptiveTick = 0;
   private readonly onVisibilityChangeBound: () => void;
 
@@ -47,7 +67,7 @@ export class GameApp {
 
       const preset = GRAPHICS_PRESETS[this.settings.graphicsQuality];
 
-      this.bus.emit('loading:progress', { percent: 30, message: 'Starting Babylon.js engine…' });
+      this.bus.emit('loading:progress', { percent: 26, message: 'Starting Babylon.js engine…' });
       this.engineManager = new EngineManager(this.canvas, preset, {
         onContextLost: () => {
           this.isPaused = true;
@@ -61,26 +81,47 @@ export class GameApp {
       this.instrumentation = new SceneInstrumentation(this.scene);
 
       this.bus.emit('loading:progress', {
-        percent: 55,
+        percent: 45,
         message: 'Loading Havok Physics V2 (WASM)…',
       });
       this.physicsManager = new PhysicsManager();
       await this.physicsManager.initialize(this.scene);
 
       this.bus.emit('loading:progress', {
-        percent: 80,
+        percent: 65,
         message: 'Building 150m × 150m starter sector…',
       });
-      this.cameraRig = new CameraRig(this.scene, this.canvas);
       this.worldManager = new WorldManager(this.scene);
       this.worldManager.build(preset);
+
+      this.bus.emit('loading:progress', {
+        percent: 82,
+        message: 'Loading third-person survivor & controls…',
+      });
+      this.inputManager = new InputManager(this.canvas);
+      this.touchControls = new TouchControlsUI(this.inputManager, this.settings.showTouchControls);
+
+      this.characterAvatar = new CharacterAvatar(this.scene);
+      const avatarResult = await this.characterAvatar.load();
+      this.characterAssetMode = avatarResult.mode;
+      this.worldManager.registerShadowCasters(avatarResult.shadowCasters);
+
+      this.playerController = new PlayerController(
+        this.scene,
+        this.physicsManager,
+        this.characterAvatar,
+      );
+      this.cameraRig = new CameraRig(this.scene, this.physicsManager);
 
       this.bindAppEvents();
       document.addEventListener('visibilitychange', this.onVisibilityChangeBound);
 
+      this.bus.emit('player:vitals', this.playerController.vitals.getSnapshot());
+      this.bus.emit('player:state', { state: this.playerController.getLocomotionState() });
       this.bus.emit('loading:progress', { percent: 100, message: 'Ready' });
       this.bus.emit('loading:ready', { havokReady: this.physicsManager.isReady() });
 
+      this.lastFrameTime = performance.now();
       this.engineManager.engine.runRenderLoop(() => this.tick());
     } catch (error) {
       const err = error instanceof Error ? error : new Error(String(error));
@@ -106,6 +147,8 @@ export class GameApp {
       if (!nextSettings.adaptiveResolution && this.engineManager) {
         this.engineManager.setAdaptiveMultiplier(1.0);
       }
+
+      this.touchControls?.setVisible(nextSettings.showTouchControls);
     });
 
     this.bus.on('physics:spawnTestBody', () => {
@@ -116,9 +159,44 @@ export class GameApp {
   private tick(): void {
     if (this.isPaused || !this.scene || !this.engineManager) return;
 
+    const now = performance.now();
+    const rawDt = (now - this.lastFrameTime) / 1000;
+    this.lastFrameTime = now;
+    const dt = Math.min(Math.max(rawDt, 0.001), WORLD_CONFIG.MAX_DELTA_SECONDS);
+
+    if (this.inputManager && this.playerController && this.cameraRig) {
+      const inputState = this.inputManager.consumeFrameState();
+      this.playerController.update(dt, inputState, this.cameraRig.getYaw());
+
+      const anchor = this.playerController.getCameraAnchorPosition(this.cameraAnchorScratch);
+      this.cameraRig.update(
+        dt,
+        anchor,
+        inputState.lookDeltaX,
+        inputState.lookDeltaY,
+        inputState.zoomDelta,
+      );
+
+      const vitalsSnap = this.playerController.vitals.getSnapshot();
+      this.touchControls?.syncButtonStates(
+        this.playerController.getIsCrouching(),
+        vitalsSnap.exhausted,
+      );
+
+      const nextState = this.playerController.getLocomotionState();
+      if (nextState !== this.lastEmittedState) {
+        this.lastEmittedState = nextState;
+        this.bus.emit('player:state', { state: nextState });
+      }
+
+      if (now - this.lastVitalsTick >= 100) {
+        this.lastVitalsTick = now;
+        this.bus.emit('player:vitals', vitalsSnap);
+      }
+    }
+
     this.scene.render();
 
-    const now = performance.now();
     const fps = this.engineManager.engine.getFps();
 
     if (now - this.lastDiagTick >= 350) {
@@ -130,6 +208,7 @@ export class GameApp {
         renderScaleLabel: this.engineManager.getEffectiveScaleLabel(),
         havokReady: this.physicsManager?.isReady() ?? false,
         activePhysicsBodies: this.worldManager?.getActiveDynamicBodyCount() ?? 0,
+        characterAssetMode: this.characterAssetMode,
       });
     }
 
@@ -159,10 +238,19 @@ export class GameApp {
 
   private handleVisibilityChange(): void {
     this.isPaused = document.hidden;
+    if (this.isPaused) {
+      this.inputManager?.resetAllInputs();
+    } else {
+      this.lastFrameTime = performance.now();
+    }
   }
 
   public dispose(): void {
     document.removeEventListener('visibilitychange', this.onVisibilityChangeBound);
+    this.touchControls?.dispose();
+    this.inputManager?.dispose();
+    this.playerController?.dispose();
+    this.characterAvatar?.dispose();
     this.worldManager?.dispose();
     this.cameraRig?.dispose();
     this.instrumentation?.dispose();
@@ -171,4 +259,3 @@ export class GameApp {
     this.bus.clear();
   }
 }
-
