@@ -1,5 +1,6 @@
 import { isMobileDevice } from '../config/platform';
 import type { InputManager } from '../player/InputManager';
+import type { InteractPromptPayload } from '../types/events';
 
 function requireEl<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -18,6 +19,8 @@ export class TouchControlsUI {
   private readonly btnJump = requireEl<HTMLButtonElement>('btn-touch-jump');
   private readonly btnSprint = requireEl<HTMLButtonElement>('btn-touch-sprint');
   private readonly btnCrouch = requireEl<HTMLButtonElement>('btn-touch-crouch');
+  private readonly btnFlashlight = requireEl<HTMLButtonElement>('btn-touch-flashlight');
+  private readonly btnInteract = requireEl<HTMLButtonElement>('btn-interact');
 
   private readonly rotateOverlay = requireEl<HTMLDivElement>('rotate-overlay');
   private readonly btnLockLandscape = requireEl<HTMLButtonElement>('btn-lock-landscape');
@@ -53,10 +56,24 @@ export class TouchControlsUI {
     this.controlsRoot.classList.toggle('hidden', !visible);
   }
 
-  public syncButtonStates(isCrouching: boolean, isSprintExhausted: boolean): void {
+  public syncButtonStates(
+    isCrouching: boolean,
+    isSprintExhausted: boolean,
+    flashlightOn: boolean,
+  ): void {
     this.btnSprint.classList.toggle('active', this.input.getTouchSprint());
     this.btnSprint.classList.toggle('exhausted', isSprintExhausted);
     this.btnCrouch.classList.toggle('active', isCrouching);
+    this.btnFlashlight.classList.toggle('active', flashlightOn);
+  }
+
+  public setInteractPrompt(prompt: InteractPromptPayload | null): void {
+    if (!prompt) {
+      this.btnInteract.classList.add('hidden');
+      return;
+    }
+    this.btnInteract.textContent = isMobileDevice() ? prompt.label : `[E] ${prompt.label}`;
+    this.btnInteract.classList.remove('hidden');
   }
 
   private bindJoystick(): void {
@@ -102,7 +119,6 @@ export class TouchControlsUI {
     const offsetY = Math.sin(angle) * clamped;
     this.joystickKnob.style.transform = `translate(calc(-50% + ${offsetX}px), calc(-50% + ${offsetY}px))`;
 
-    // Screen Y points down; forward movement is positive Y
     const normX = offsetX / this.joystickMaxRadius;
     const normY = -offsetY / this.joystickMaxRadius;
     this.input.setTouchMove(normX, normY);
@@ -139,7 +155,6 @@ export class TouchControlsUI {
       } else if (this.lookPointers.size === 2) {
         const dist = this.computePinchDistance();
         if (this.lastPinchDistance !== null && dist !== null) {
-          // Spreading fingers zooms in (negative distance delta), pinching zooms out
           this.input.addZoomDelta((this.lastPinchDistance - dist) * 0.018);
         }
         this.lastPinchDistance = dist;
@@ -185,6 +200,18 @@ export class TouchControlsUI {
       const crouching = this.input.toggleCrouch();
       this.btnCrouch.classList.toggle('active', crouching);
     });
+
+    this.btnFlashlight.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.input.queueFlashlightToggle();
+    });
+
+    this.btnInteract.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.input.queueInteract();
+    });
   }
 
   private bindOrientationOverlay(): void {
@@ -210,7 +237,7 @@ export class TouchControlsUI {
         await orientation.lock('landscape');
       }
     } catch {
-      // Fallback: user can rotate device physically if browser denies orientation lock
+      // User can rotate device physically if browser denies orientation lock
     } finally {
       this.updateOrientationPrompt();
     }
