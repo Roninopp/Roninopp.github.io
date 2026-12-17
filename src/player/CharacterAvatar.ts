@@ -47,6 +47,7 @@ export class CharacterAvatar {
   private readonly scene: Scene;
   private readonly postureNode: TransformNode;
   private readonly visualRoot: TransformNode;
+  private readonly weaponAttachSocket: TransformNode;
   private readonly meshes: AbstractMesh[] = [];
 
   private assetMode: CharacterAssetMode = 'fallback-rig';
@@ -68,6 +69,15 @@ export class CharacterAvatar {
     this.postureNode.parent = this.root;
     this.visualRoot = new TransformNode('playerAvatarVisual', scene);
     this.visualRoot.parent = this.postureNode;
+
+    // Right-hand forward (+Z) weapon socket that automatically follows crouch/sprint posture
+    this.weaponAttachSocket = new TransformNode('playerWeaponSocket', scene);
+    this.weaponAttachSocket.parent = this.postureNode;
+    this.weaponAttachSocket.position.set(0.28, 1.16, 0.32);
+  }
+
+  public getWeaponAttachNode(): TransformNode {
+    return this.weaponAttachSocket;
   }
 
   public async load(): Promise<{ mode: CharacterAssetMode; shadowCasters: AbstractMesh[] }> {
