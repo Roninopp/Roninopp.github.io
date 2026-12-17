@@ -3,9 +3,7 @@ export type GraphicsQuality = 'low' | 'medium' | 'high';
 export interface GraphicsPreset {
   id: GraphicsQuality;
   label: string;
-  /** Target internal resolution multiplier applied after maxPixelRatio clamping. */
   resolutionScale: number;
-  /** Clamps extreme mobile DPR (e.g., 3.0 on AMOLED screens) to preserve frame rate. */
   maxPixelRatio: number;
   shadowsEnabled: boolean;
   shadowMapSize: 512 | 1024 | 2048;
@@ -13,6 +11,10 @@ export interface GraphicsPreset {
   fogDensity: number;
   maxTreeInstances: number;
   skyTextureWidth: 1024 | 2048;
+  rainStreakCount: number;
+  flashlightShadows: boolean;
+  flashlightShadowSize: 512 | 1024;
+  lightningEnabled: boolean;
   antialias: boolean;
 }
 
@@ -28,6 +30,10 @@ export const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsPreset> = {
     fogDensity: 0.024,
     maxTreeInstances: 110,
     skyTextureWidth: 1024,
+    rainStreakCount: 160,
+    flashlightShadows: false,
+    flashlightShadowSize: 512,
+    lightningEnabled: false,
     antialias: false,
   },
   medium: {
@@ -41,6 +47,10 @@ export const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsPreset> = {
     fogDensity: 0.022,
     maxTreeInstances: 180,
     skyTextureWidth: 1024,
+    rainStreakCount: 280,
+    flashlightShadows: true,
+    flashlightShadowSize: 512,
+    lightningEnabled: true,
     antialias: true,
   },
   high: {
@@ -54,6 +64,10 @@ export const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsPreset> = {
     fogDensity: 0.019,
     maxTreeInstances: 260,
     skyTextureWidth: 2048,
+    rainStreakCount: 440,
+    flashlightShadows: true,
+    flashlightShadowSize: 1024,
+    lightningEnabled: true,
     antialias: true,
   },
 };
