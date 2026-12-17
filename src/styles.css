@@ -145,6 +145,106 @@ h2 {
   word-break: break-word;
 }
 
+/* Center Dynamic Combat Crosshair & Hitmarker */
+.combat-reticle {
+  --reticle-gap: 8px;
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 17;
+}
+
+.reticle-dot {
+  position: absolute;
+  left: -2px;
+  top: -2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(242, 246, 252, 0.72);
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.8);
+}
+
+.reticle-tick {
+  position: absolute;
+  background: rgba(242, 246, 252, 0.85);
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.8);
+  transition: transform 0.06s linear, opacity 0.12s ease;
+}
+
+.combat-reticle.melee .reticle-tick {
+  opacity: 0;
+}
+
+.combat-reticle.aiming .reticle-tick {
+  background: rgba(255, 232, 178, 0.96);
+}
+
+.reticle-tick.top {
+  width: 2px;
+  height: 8px;
+  left: -1px;
+  top: calc(-8px - var(--reticle-gap));
+}
+
+.reticle-tick.bottom {
+  width: 2px;
+  height: 8px;
+  left: -1px;
+  top: var(--reticle-gap);
+}
+
+.reticle-tick.left {
+  width: 8px;
+  height: 2px;
+  top: -1px;
+  left: calc(-8px - var(--reticle-gap));
+}
+
+.reticle-tick.right {
+  width: 8px;
+  height: 2px;
+  top: -1px;
+  left: var(--reticle-gap);
+}
+
+.hit-marker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  font-size: 1.15rem;
+  font-weight: 900;
+  color: #ffffff;
+  text-shadow: 0 0 6px rgba(0, 0, 0, 0.9);
+}
+
+.hit-marker.kill {
+  color: #ff5b4d;
+  font-size: 1.35rem;
+}
+
+/* Pickup Notification Toast */
+.pickup-toast {
+  position: fixed;
+  top: calc(62px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 211, 161, 0.55);
+  background: rgba(16, 20, 28, 0.9);
+  color: #ffe8ba;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  pointer-events: none;
+  z-index: 26;
+}
+
 .hud-top {
   position: fixed;
   top: calc(8px + var(--safe-top));
@@ -204,9 +304,9 @@ h2 {
 /* Player Vitals & Zone */
 .vitals-card {
   position: fixed;
-  top: calc(56px + var(--safe-top));
+  top: calc(54px + var(--safe-top));
   left: calc(10px + var(--safe-left));
-  width: min(244px, 48vw);
+  width: min(244px, 46vw);
   padding: 8px 10px;
   border-radius: 10px;
   background: rgba(8, 11, 16, 0.72);
@@ -292,7 +392,7 @@ h2 {
 
 .desktop-hint {
   margin-top: 5px;
-  font-size: 0.6rem;
+  font-size: 0.58rem;
   color: var(--text-muted);
   display: none;
 }
@@ -303,19 +403,70 @@ h2 {
   }
 }
 
-/* Contextual Interact Prompt Pill */
+/* Equipped Weapon & Ammo Card (Bottom-Center) */
+.weapon-card {
+  position: fixed;
+  left: 50%;
+  bottom: calc(14px + var(--safe-bottom));
+  transform: translateX(-50%);
+  min-width: 176px;
+  padding: 7px 14px;
+  border-radius: 10px;
+  background: rgba(8, 11, 16, 0.78);
+  border: 1px solid var(--border);
+  pointer-events: none;
+  z-index: 18;
+}
+
+.weapon-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.weapon-name {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.weapon-ammo {
+  font-size: 0.84rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-main);
+}
+
+.reload-track {
+  margin-top: 5px;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.reload-fill {
+  height: 100%;
+  background: #e6b34d;
+  transition: width 0.06s linear;
+}
+
+/* Contextual Interact Prompt Pill (Stacked cleanly above Weapon Card) */
 .interact-pill {
   position: fixed;
   left: 50%;
-  bottom: calc(24px + var(--safe-bottom));
+  bottom: calc(64px + var(--safe-bottom));
   transform: translateX(-50%);
-  min-height: 44px;
-  padding: 10px 20px;
+  min-height: 42px;
+  padding: 9px 18px;
   border-radius: 999px;
   border: 1.5px solid rgba(255, 232, 184, 0.55);
-  background: rgba(16, 20, 28, 0.88);
+  background: rgba(16, 20, 28, 0.9);
   color: #fff3db;
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
@@ -348,10 +499,10 @@ h2 {
 
 .joystick-zone {
   position: fixed;
-  left: calc(18px + var(--safe-left));
-  bottom: calc(18px + var(--safe-bottom));
-  width: 148px;
-  height: 148px;
+  left: calc(16px + var(--safe-left));
+  bottom: calc(14px + var(--safe-bottom));
+  width: 144px;
+  height: 144px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -361,8 +512,8 @@ h2 {
 
 .joystick-base {
   position: relative;
-  width: 120px;
-  height: 120px;
+  width: 118px;
+  height: 118px;
   border-radius: 50%;
   background: rgba(12, 16, 22, 0.45);
   border: 2px solid rgba(255, 255, 255, 0.24);
@@ -372,8 +523,8 @@ h2 {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 52px;
-  height: 52px;
+  width: 50px;
+  height: 50px;
   border-radius: 50%;
   transform: translate(-50%, -50%);
   background: rgba(235, 240, 248, 0.42);
@@ -381,37 +532,47 @@ h2 {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
 }
 
+/* Compact Ergonomic 3-Column Combat + Movement Cluster (Fits Vivo T4 5G Landscape cleanly) */
 .action-cluster {
   position: fixed;
-  right: calc(18px + var(--safe-right));
-  bottom: calc(18px + var(--safe-bottom));
+  right: calc(16px + var(--safe-right));
+  bottom: calc(14px + var(--safe-bottom));
   display: grid;
-  grid-template-columns: repeat(2, 68px);
-  gap: 10px;
+  grid-template-columns: repeat(3, 62px);
+  gap: 8px;
   pointer-events: auto;
   z-index: 16;
 }
 
 .touch-btn {
-  width: 68px;
-  height: 54px;
-  border-radius: 14px;
+  width: 62px;
+  height: 46px;
+  border-radius: 12px;
   border: 1.5px solid rgba(255, 255, 255, 0.26);
-  background: rgba(12, 16, 22, 0.62);
+  background: rgba(12, 16, 22, 0.64);
   color: var(--text-main);
-  font-size: 0.68rem;
+  font-size: 0.64rem;
   font-weight: 800;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   touch-action: none;
 }
 
 .touch-btn.jump {
-  background: rgba(184, 58, 45, 0.74);
-  border-color: rgba(255, 255, 255, 0.34);
+  background: rgba(45, 72, 110, 0.72);
+  border-color: rgba(170, 205, 255, 0.36);
+}
+
+.touch-btn.attack {
+  grid-column: span 2;
+  width: 100%;
+  height: 48px;
+  font-size: 0.76rem;
+  background: rgba(184, 58, 45, 0.84);
+  border-color: rgba(255, 210, 195, 0.48);
 }
 
 .touch-btn.active {
-  background: rgba(69, 168, 212, 0.72);
+  background: rgba(69, 168, 212, 0.74);
   border-color: #9be0ff;
 }
 
