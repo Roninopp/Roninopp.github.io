@@ -22,6 +22,7 @@ describe('LocalStorageSaveRepository', () => {
       adaptiveResolution: false,
       showDiagnostics: false,
       showTouchControls: true,
+      lightningEnabled: false,
     });
 
     expect(repo.loadSettings()).toEqual({
@@ -29,10 +30,11 @@ describe('LocalStorageSaveRepository', () => {
       adaptiveResolution: false,
       showDiagnostics: false,
       showTouchControls: true,
+      lightningEnabled: false,
     });
   });
 
-  it('keeps backward compatibility with Phase 1 saved settings missing showTouchControls', () => {
+  it('keeps backward compatibility with older saved settings missing showTouchControls and lightningEnabled', () => {
     const storage = new MemoryStorage();
     storage.setItem(
       'deadfall.v1.settings',
@@ -47,6 +49,7 @@ describe('LocalStorageSaveRepository', () => {
     expect(loaded.graphicsQuality).toBe('high');
     expect(loaded.showDiagnostics).toBe(false);
     expect(typeof loaded.showTouchControls).toBe('boolean');
+    expect(loaded.lightningEnabled).toBe(true);
   });
 
   it('falls back to defaults on corrupted JSON', () => {
@@ -55,5 +58,6 @@ describe('LocalStorageSaveRepository', () => {
     const repo = new LocalStorageSaveRepository(storage);
     const loaded = repo.loadSettings();
     expect(['low', 'medium', 'high']).toContain(loaded.graphicsQuality);
+    expect(loaded.lightningEnabled).toBe(true);
   });
 });
