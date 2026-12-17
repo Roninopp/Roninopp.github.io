@@ -56,9 +56,14 @@ export default defineConfig({
     chunkSizeWarningLimit: 1500,
     rollupOptions: {
       output: {
-        manualChunks: {
-          babylon: ['@babylonjs/core', '@babylonjs/loaders'],
-          havok: ['@babylonjs/havok'],
+        manualChunks(id: string) {
+          if (id.includes('node_modules/@babylonjs/havok')) {
+            return 'havok';
+          }
+          if (id.includes('node_modules/@babylonjs/')) {
+            return 'babylon';
+          }
+          return undefined;
         },
       },
     },
