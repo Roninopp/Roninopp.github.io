@@ -56,6 +56,7 @@ export class HudController {
   private readonly staminaBarFill = requireEl<HTMLDivElement>('stamina-bar-fill');
   private readonly staminaValue = requireEl<HTMLSpanElement>('stamina-value');
   private readonly stanceBadge = requireEl<HTMLSpanElement>('stance-badge');
+  private readonly zoneBadge = requireEl<HTMLSpanElement>('zone-badge');
 
   private readonly settingsModal = requireEl<HTMLDivElement>('settings-modal');
   private readonly selectQuality = requireEl<HTMLSelectElement>('select-quality');
@@ -152,6 +153,11 @@ export class HudController {
 
     this.bus.on('player:state', ({ state }) => {
       this.stanceBadge.textContent = STATE_LABELS[state];
+    });
+
+    this.bus.on('world:zone', ({ zone }) => {
+      this.zoneBadge.textContent = zone;
+      this.zoneBadge.classList.toggle('interior', zone === 'ABANDONED HOUSE');
     });
   }
 
