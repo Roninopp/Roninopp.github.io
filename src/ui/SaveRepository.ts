@@ -17,6 +17,7 @@ export function createDefaultSettings(): UserSettings {
     adaptiveResolution: true,
     showDiagnostics: true,
     showTouchControls: isMobileDevice(),
+    lightningEnabled: true,
   };
 }
 
@@ -61,6 +62,10 @@ export class LocalStorageSaveRepository implements ISaveRepository {
           typeof parsed.showTouchControls === 'boolean'
             ? parsed.showTouchControls
             : defaults.showTouchControls,
+        lightningEnabled:
+          typeof parsed.lightningEnabled === 'boolean'
+            ? parsed.lightningEnabled
+            : defaults.lightningEnabled,
       };
     } catch {
       return defaults;
@@ -88,4 +93,3 @@ export class LocalStorageSaveRepository implements ISaveRepository {
     return defaults;
   }
 }
-
