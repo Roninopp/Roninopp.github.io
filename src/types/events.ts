@@ -1,4 +1,5 @@
 import type { GraphicsQuality } from '../config/graphicsPresets';
+import type { CombatHitEvent, WeaponHudSnapshot } from '../weapons/weaponTypes';
 
 export type PlayerLocomotionState =
   | 'idle'
@@ -57,5 +58,8 @@ export interface GameEventMap {
   'player:flashlight': { enabled: boolean };
   'world:zone': { zone: WorldZoneName };
   'interact:prompt': InteractPromptPayload | null;
+  'combat:weapon': WeaponHudSnapshot;
+  'combat:hit': CombatHitEvent;
+  'combat:toast': { message: string };
   'physics:spawnTestBody': undefined;
 }
