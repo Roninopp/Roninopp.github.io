@@ -8,7 +8,7 @@
     />
     <meta name="theme-color" content="#080a0e" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <title>Deadfall — Phase 2 Third-Person Controller</title>
+    <title>Deadfall — Phase 3 Abandoned House &amp; Environment</title>
   </head>
   <body>
     <canvas id="render-canvas" aria-label="3D Game Viewport"></canvas>
@@ -20,7 +20,7 @@
         <p class="eyebrow">BEST EXPERIENCE IN LANDSCAPE</p>
         <h2>Rotate Your Phone</h2>
         <p class="status-text">
-          Turn your device sideways for comfortable dual-thumb movement, camera look, and combat controls.
+          Turn your device sideways for comfortable dual-thumb movement, camera look, and flashlight controls.
         </p>
         <div class="button-stack">
           <button id="btn-lock-landscape" class="btn primary" type="button">
@@ -36,7 +36,7 @@
     <!-- Loading Overlay -->
     <div id="loading-overlay" class="overlay visible" role="status" aria-live="polite">
       <div class="panel loading-panel">
-        <p class="eyebrow">PHASE 2 — CHARACTER &amp; TOUCH CONTROLS</p>
+        <p class="eyebrow">PHASE 3 — ABANDONED HOUSE &amp; RAINSTORM</p>
         <h1>DEADFALL</h1>
         <p id="loading-status" class="status-text">Initializing engine…</p>
         <div class="progress-track">
@@ -77,7 +77,7 @@
       </div>
     </header>
 
-    <!-- Player Vitals HUD -->
+    <!-- Player Vitals & Zone HUD -->
     <section id="vitals-panel" class="vitals-card hidden" aria-label="Player Vitals">
       <div class="vital-row">
         <span class="vital-label">HP</span>
@@ -95,26 +95,28 @@
       </div>
       <div class="stance-row">
         <span id="stance-badge" class="stance-badge">IDLE</span>
-        <span class="desktop-hint">WASD Move • Shift Sprint • C Crouch • Space Jump</span>
+        <span id="zone-badge" class="zone-badge">FOREST ROAD</span>
       </div>
+      <div class="desktop-hint">WASD Move • Shift Sprint • C Crouch • F Light • E Interact</div>
     </section>
+
+    <!-- Contextual Interact Button (Works on both Mobile & Desktop) -->
+    <button id="btn-interact" class="interact-pill hidden" type="button">OPEN DOOR</button>
 
     <!-- Multi-Touch Mobile Controls Layer -->
     <div id="touch-controls" class="touch-controls hidden" aria-label="Touch Game Controls">
-      <!-- Right-side full-height look & pinch zone (never overlaps left joystick) -->
       <div id="camera-look-zone" class="camera-look-zone" aria-label="Camera Look Pad"></div>
 
-      <!-- Left virtual joystick -->
       <div id="joystick-zone" class="joystick-zone" aria-label="Movement Joystick">
         <div id="joystick-base" class="joystick-base">
           <div id="joystick-knob" class="joystick-knob"></div>
         </div>
       </div>
 
-      <!-- Right ergonomic thumb action buttons -->
       <div class="action-cluster">
         <button id="btn-touch-sprint" class="touch-btn" type="button">SPRINT</button>
         <button id="btn-touch-crouch" class="touch-btn" type="button">CROUCH</button>
+        <button id="btn-touch-flashlight" class="touch-btn active" type="button">LIGHT</button>
         <button id="btn-touch-jump" class="touch-btn jump" type="button">JUMP</button>
       </div>
     </div>
@@ -155,7 +157,7 @@
         <div class="setting-group toggle-row">
           <div>
             <label for="toggle-touch-controls">Show On-Screen Touch Controls</label>
-            <small>Virtual joystick, look pad, and Sprint/Crouch/Jump buttons</small>
+            <small>Virtual joystick, look pad, and Sprint/Crouch/Light/Jump buttons</small>
           </div>
           <input id="toggle-touch-controls" type="checkbox" checked />
         </div>
