@@ -10,6 +10,11 @@ export interface PlayerInputState {
   jumpRequested: boolean;
   interactRequested: boolean;
   flashlightToggleRequested: boolean;
+  attackRequested: boolean;
+  wantsAim: boolean;
+  reloadRequested: boolean;
+  swapWeaponRequested: boolean;
+  selectWeaponSlot: 1 | 2 | null;
   lookDeltaX: number;
   lookDeltaY: number;
   zoomDelta: number;
@@ -20,10 +25,16 @@ export class InputManager {
   private touchMoveX = 0;
   private touchMoveY = 0;
   private touchSprintActive = false;
+  private touchAimActive = false;
+  private mouseAimActive = false;
   private crouchToggled = false;
   private jumpQueued = false;
   private interactQueued = false;
   private flashlightToggleQueued = false;
+  private attackQueued = false;
+  private reloadQueued = false;
+  private swapWeaponQueued = false;
+  private selectWeaponSlotQueued: 1 | 2 | null = null;
 
   private pendingLookX = 0;
   private pendingLookY = 0;
@@ -31,6 +42,9 @@ export class InputManager {
 
   private isMouseLooking = false;
   private mousePointerId: number | null = null;
+  private mouseDownButton = -1;
+  private mouseDownTime = 0;
+  private mouseDragDistance = 0;
   private lastMouseX = 0;
   private lastMouseY = 0;
 
@@ -76,11 +90,23 @@ export class InputManager {
     this.touchSprintActive = active;
     if (active) {
       this.crouchToggled = false;
+      this.touchAimActive = false;
     }
   }
 
   public getTouchSprint(): boolean {
     return this.touchSprintActive;
+  }
+
+  public setTouchAim(active: boolean): void {
+    this.touchAimActive = active;
+    if (active) {
+      this.touchSprintActive = false;
+    }
+  }
+
+  public getTouchAim(): boolean {
+    return this.touchAimActive;
   }
 
   public toggleCrouch(): boolean {
@@ -111,6 +137,18 @@ export class InputManager {
     this.flashlightToggleQueued = true;
   }
 
+  public queueAttack(): void {
+    this.attackQueued = true;
+  }
+
+  public queueReload(): void {
+    this.reloadQueued = true;
+  }
+
+  public queueSwapWeapon(): void {
+    this.swapWeaponQueued = true;
+  }
+
   public addLookDelta(deltaX: number, deltaY: number): void {
     this.pendingLookX += deltaX;
     this.pendingLookY += deltaY;
@@ -137,17 +175,23 @@ export class InputManager {
 
     const kbSprint = this.keysDown.has('ShiftLeft') || this.keysDown.has('ShiftRight');
     const forceWalk = this.keysDown.has('AltLeft') || this.keysDown.has('AltRight');
+    const wantsAim = this.touchAimActive || this.mouseAimActive;
 
     const state: PlayerInputState = {
       moveX: filtered.x,
       moveY: filtered.y,
       moveMagnitude,
-      wantsSprint: kbSprint || this.touchSprintActive,
+      wantsSprint: (kbSprint || this.touchSprintActive) && !wantsAim,
       isCrouching: this.crouchToggled,
       forceWalk,
       jumpRequested: this.jumpQueued,
       interactRequested: this.interactQueued,
       flashlightToggleRequested: this.flashlightToggleQueued,
+      attackRequested: this.attackQueued,
+      wantsAim,
+      reloadRequested: this.reloadQueued,
+      swapWeaponRequested: this.swapWeaponQueued,
+      selectWeaponSlot: this.selectWeaponSlotQueued,
       lookDeltaX: this.pendingLookX,
       lookDeltaY: this.pendingLookY,
       zoomDelta: this.pendingZoom,
@@ -156,6 +200,10 @@ export class InputManager {
     this.jumpQueued = false;
     this.interactQueued = false;
     this.flashlightToggleQueued = false;
+    this.attackQueued = false;
+    this.reloadQueued = false;
+    this.swapWeaponQueued = false;
+    this.selectWeaponSlotQueued = null;
     this.pendingLookX = 0;
     this.pendingLookY = 0;
     this.pendingZoom = 0;
@@ -167,9 +215,14 @@ export class InputManager {
     this.keysDown.clear();
     this.touchMoveX = 0;
     this.touchMoveY = 0;
+    this.mouseAimActive = false;
     this.jumpQueued = false;
     this.interactQueued = false;
     this.flashlightToggleQueued = false;
+    this.attackQueued = false;
+    this.reloadQueued = false;
+    this.swapWeaponQueued = false;
+    this.selectWeaponSlotQueued = null;
     this.isMouseLooking = false;
     this.mousePointerId = null;
   }
@@ -186,6 +239,16 @@ export class InputManager {
       this.queueInteract();
     } else if (e.code === 'KeyF' && !e.repeat) {
       this.queueFlashlightToggle();
+    } else if (e.code === 'KeyR' && !e.repeat) {
+      this.queueReload();
+    } else if (e.code === 'KeyQ' && !e.repeat) {
+      this.queueSwapWeapon();
+    } else if (e.code === 'Digit1' && !e.repeat) {
+      this.selectWeaponSlotQueued = 1;
+    } else if (e.code === 'Digit2' && !e.repeat) {
+      this.selectWeaponSlotQueued = 2;
+    } else if (e.code === 'KeyJ' && !e.repeat) {
+      this.queueAttack();
     }
 
     this.keysDown.add(e.code);
@@ -199,8 +262,19 @@ export class InputManager {
     if (e.pointerType !== 'mouse') return;
     if (e.button !== 0 && e.button !== 2) return;
 
+    if (e.button === 2) {
+      this.mouseAimActive = true;
+    } else if (e.button === 0 && this.mouseAimActive) {
+      // Left click while holding Right-Click Aim fires immediately
+      this.queueAttack();
+      return;
+    }
+
     this.isMouseLooking = true;
     this.mousePointerId = e.pointerId;
+    this.mouseDownButton = e.button;
+    this.mouseDownTime = performance.now();
+    this.mouseDragDistance = 0;
     this.lastMouseX = e.clientX;
     this.lastMouseY = e.clientY;
   }
@@ -211,13 +285,28 @@ export class InputManager {
     const dy = e.clientY - this.lastMouseY;
     this.lastMouseX = e.clientX;
     this.lastMouseY = e.clientY;
+    this.mouseDragDistance += Math.hypot(dx, dy);
     this.addLookDelta(dx, dy);
   }
 
   private handleCanvasPointerUp(e: PointerEvent): void {
+    if (e.button === 2) {
+      this.mouseAimActive = false;
+    }
     if (e.pointerId !== this.mousePointerId) return;
+
+    // Quick left-click on canvas (not a camera drag) triggers attack/fire
+    if (
+      this.mouseDownButton === 0 &&
+      this.mouseDragDistance < 8 &&
+      performance.now() - this.mouseDownTime < 220
+    ) {
+      this.queueAttack();
+    }
+
     this.isMouseLooking = false;
     this.mousePointerId = null;
+    this.mouseDownButton = -1;
   }
 
   private handleWheel(e: WheelEvent): void {
