@@ -183,8 +183,17 @@ export class HudController {
     this.statScale.textContent = s.renderScaleLabel;
     this.statHavok.textContent = s.havokReady ? `OK (${s.activePhysicsBodies})` : 'FAIL';
     this.statHavok.className = s.havokReady ? 'ok' : 'warn';
-    this.statModel.textContent = s.characterAssetMode === 'glb' ? 'GLB' : 'TEST RIG';
-    this.statModel.className = s.characterAssetMode === 'glb' ? 'ok' : 'warn';
+
+    if (s.characterAssetMode === 'glb-local') {
+      this.statModel.textContent = 'GLB (LOCAL)';
+      this.statModel.className = 'ok';
+    } else if (s.characterAssetMode === 'glb-soldier') {
+      this.statModel.textContent = 'GLB (SOLDIER)';
+      this.statModel.className = 'ok';
+    } else {
+      this.statModel.textContent = 'TEST RIG';
+      this.statModel.className = 'warn';
+    }
   }
 
   private renderVitals(v: PlayerVitalsSnapshot): void {
