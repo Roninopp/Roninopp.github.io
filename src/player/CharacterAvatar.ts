@@ -3,6 +3,7 @@ import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
@@ -17,6 +18,8 @@ import {
   computePostureOffsets,
   matchLocomotionClips,
 } from './characterAnimationMath';
+
+const CHARACTER_MAX_LIGHTS = 5;
 
 interface CharacterCandidate {
   url: string;
@@ -72,14 +75,12 @@ export class CharacterAvatar {
       {
         url: resolveAssetUrl(PLAYER_CONFIG.CHARACTER_GLB_PATH),
         mode: 'glb-local',
-        // Standard glTF forward (+Z), e.g., Quaternius Universal Animation Library
         facingOffsetY: 0,
         verifyHeadFirst: true,
       },
       ...PLAYER_CONFIG.CHARACTER_REMOTE_FALLBACK_URLS.map((url): CharacterCandidate => ({
         url,
         mode: 'glb-soldier',
-        // Soldier.glb faces -Z in glTF space; rotate 180 deg so forward aligns with +Z movement
         facingOffsetY: Math.PI,
         verifyHeadFirst: false,
       })),
@@ -101,7 +102,6 @@ export class CharacterAvatar {
       }
     }
 
-    // Offline-only fallback when no local survivor.glb exists and remote CDN is unreachable
     this.buildArticulatedTestRig();
     this.assetMode = 'fallback-rig';
     return { mode: this.assetMode, shadowCasters: [...this.meshes] };
@@ -160,22 +160,22 @@ export class CharacterAvatar {
       mesh.receiveShadows = true;
       mesh.isPickable = false;
       if (mesh.getTotalVertices() > 0) {
-        // Prevent frustum-culling flicker when skeletal animation extends outside bind-pose bounds
         mesh.alwaysSelectAsActiveMesh = true;
         this.meshes.push(mesh);
       }
     }
 
-    // Calibrate PBR materials for crisp readability under cool moonlight on mobile displays
+    // Allow 5 simultaneous lights (sky + moon + 2 lanterns + player-only rim light)
     for (const mat of container.materials) {
       if (mat instanceof PBRMaterial) {
-        mat.maxSimultaneousLights = 4;
+        mat.maxSimultaneousLights = CHARACTER_MAX_LIGHTS;
         mat.directIntensity = Math.max(mat.directIntensity, 1.15);
         mat.roughness = Math.max(mat.roughness ?? 0.75, 0.55);
+      } else if (mat instanceof StandardMaterial) {
+        mat.maxSimultaneousLights = CHARACTER_MAX_LIGHTS;
       }
     }
 
-    // Bind and apply idle pose before measuring hierarchy bounds for accurate grounding
     this.mapAnimationGroups(container.animationGroups);
     this.visualRoot.rotation.y = facingOffsetY;
     this.visualRoot.computeWorldMatrix(true);
@@ -254,10 +254,13 @@ export class CharacterAvatar {
       }
     }
 
-    // Smooth posture adjustment (crouch drop / sprint lean / airborne pitch)
+    // Smooth feet-anchored posture scaling/lean so crouching lowers silhouette without sinking feet
     const posture = computePostureOffsets(state, this.hasNativeCrouch, this.hasNativeJump);
     const postureBlend = 1 - Math.exp(-12 * dt);
     this.postureNode.position.y += (posture.yOffset - this.postureNode.position.y) * postureBlend;
+    this.postureNode.scaling.y += (posture.scaleY - this.postureNode.scaling.y) * postureBlend;
+    this.postureNode.scaling.x += (posture.scaleXZ - this.postureNode.scaling.x) * postureBlend;
+    this.postureNode.scaling.z += (posture.scaleXZ - this.postureNode.scaling.z) * postureBlend;
     this.postureNode.rotation.x += (posture.pitchRad - this.postureNode.rotation.x) * postureBlend;
   }
 
@@ -267,35 +270,38 @@ export class CharacterAvatar {
     this.meshes.length = 0;
     this.animMap.clear();
     this.animWeights.clear();
+    this.postureNode.position.set(0, 0, 0);
+    this.postureNode.rotation.set(0, 0, 0);
+    this.postureNode.scaling.setAll(1);
     this.visualRoot.position.set(0, 0, 0);
     this.visualRoot.rotation.set(0, 0, 0);
     this.visualRoot.scaling.setAll(1);
   }
 
-  /**
-   * Offline-only articulated fallback rig used ONLY if no local survivor.glb is present
-   * and the remote verified Soldier.glb CDN cannot be reached.
-   */
   private buildArticulatedTestRig(): void {
     const jacketMat = new PBRMaterial('testRigJacketMat', this.scene);
     jacketMat.albedoColor = new Color3(0.28, 0.32, 0.29);
     jacketMat.roughness = 0.86;
     jacketMat.metallic = 0.04;
+    jacketMat.maxSimultaneousLights = CHARACTER_MAX_LIGHTS;
 
     const pantsMat = new PBRMaterial('testRigPantsMat', this.scene);
     pantsMat.albedoColor = new Color3(0.2, 0.23, 0.27);
     pantsMat.roughness = 0.88;
     pantsMat.metallic = 0.02;
+    pantsMat.maxSimultaneousLights = CHARACTER_MAX_LIGHTS;
 
     const skinMat = new PBRMaterial('testRigSkinMat', this.scene);
     skinMat.albedoColor = new Color3(0.66, 0.52, 0.42);
     skinMat.roughness = 0.7;
     skinMat.metallic = 0.0;
+    skinMat.maxSimultaneousLights = CHARACTER_MAX_LIGHTS;
 
     const gearMat = new PBRMaterial('testRigGearMat', this.scene);
     gearMat.albedoColor = new Color3(0.16, 0.14, 0.13);
     gearMat.roughness = 0.78;
     gearMat.metallic = 0.12;
+    gearMat.maxSimultaneousLights = CHARACTER_MAX_LIGHTS;
 
     const registerMesh = (mesh: AbstractMesh, mat: PBRMaterial): void => {
       mesh.material = mat;
