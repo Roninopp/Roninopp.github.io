@@ -1,9 +1,9 @@
-import { Scene } from '@babylonjs/core/scene';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { SpotLight } from '@babylonjs/core/Lights/spotLight';
 import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
 import { FLASHLIGHT_CONFIG } from '../config/gameConstants';
 import type { GraphicsPreset } from '../config/graphicsPresets';
@@ -13,7 +13,6 @@ import type { GraphicsPreset } from '../config/graphicsPresets';
  * with camera aim. Toggles via intensity & shadow refreshRate to prevent mobile shader stutters.
  */
 export class FlashlightSystem {
-  private readonly scene: Scene;
   private readonly spotLight: SpotLight;
   private shadowGenerator: ShadowGenerator | null = null;
   private readonly shadowCasters: AbstractMesh[] = [];
@@ -23,7 +22,6 @@ export class FlashlightSystem {
   private readonly scratchRight = new Vector3();
 
   constructor(scene: Scene, initialPreset: GraphicsPreset) {
-    this.scene = scene;
     this.spotLight = new SpotLight(
       'playerFlashlight',
       new Vector3(0, 1.4, 0),
