@@ -21,13 +21,32 @@ describe('LocalStorageSaveRepository', () => {
       graphicsQuality: 'low',
       adaptiveResolution: false,
       showDiagnostics: false,
+      showTouchControls: true,
     });
 
     expect(repo.loadSettings()).toEqual({
       graphicsQuality: 'low',
       adaptiveResolution: false,
       showDiagnostics: false,
+      showTouchControls: true,
     });
+  });
+
+  it('keeps backward compatibility with Phase 1 saved settings missing showTouchControls', () => {
+    const storage = new MemoryStorage();
+    storage.setItem(
+      'deadfall.v1.settings',
+      JSON.stringify({
+        graphicsQuality: 'high',
+        adaptiveResolution: true,
+        showDiagnostics: false,
+      }),
+    );
+    const repo = new LocalStorageSaveRepository(storage);
+    const loaded = repo.loadSettings();
+    expect(loaded.graphicsQuality).toBe('high');
+    expect(loaded.showDiagnostics).toBe(false);
+    expect(typeof loaded.showTouchControls).toBe('boolean');
   });
 
   it('falls back to defaults on corrupted JSON', () => {
