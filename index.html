@@ -1,478 +1,107 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-<meta name="mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="theme-color" content="#04030c" />
-<title>NEON HORIZON 3D — Android Open World</title>
-<style>
-  :root {
-    --cyan: #00f3ff;
-    --pink: #ff00aa;
-    --lime: #39ff14;
-    --gold: #ffd700;
-    --glass: rgba(8, 10, 26, 0.72);
-    --border: rgba(0, 243, 255, 0.4);
-  }
-  * {
-    box-sizing: border-box; margin: 0; padding: 0;
-    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
-  }
-  html, body {
-    width: 100%; height: 100%; overflow: hidden;
-    background: #04030c; color: #fff;
-    font-family: 'Segoe UI', Roboto, system-ui, sans-serif;
-    touch-action: none;
-  }
-  #game-canvas {
-    position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; z-index: 1;
-  }
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#080a0e" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <title>Deadfall — Phase 1 Technical Foundation</title>
+  </head>
+  <body>
+    <canvas id="render-canvas" aria-label="3D Game Viewport"></canvas>
 
-  /* =========================================================
-     PORTRAIT ROTATE GATE (Shows whenever phone is vertical)
-     ========================================================= */
-  #rotate-overlay {
-    position: fixed; inset: 0; z-index: 200;
-    background: radial-gradient(circle at 50% 40%, #1c0a3e 0%, #04030c 80%);
-    display: none; flex-direction: column; align-items: center; justify-content: center;
-    text-align: center; padding: 28px;
-  }
-  #rotate-overlay.visible { display: flex; }
-  .phone-anim {
-    width: 66px; height: 112px; border: 3.5px solid var(--cyan); border-radius: 14px;
-    position: relative; margin-bottom: 28px;
-    box-shadow: 0 0 28px rgba(0, 243, 255, 0.55), inset 0 0 14px rgba(255, 0, 170, 0.35);
-    animation: rotatePhone 2.2s ease-in-out infinite;
-  }
-  .phone-anim::before {
-    content: ''; position: absolute; top: 8px; left: 50%; transform: translateX(-50%);
-    width: 18px; height: 4px; border-radius: 4px; background: var(--pink);
-  }
-  .phone-anim::after {
-    content: ''; position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
-    width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--cyan);
-  }
-  @keyframes rotatePhone {
-    0%, 15%   { transform: rotate(0deg); }
-    45%, 75%  { transform: rotate(-90deg); }
-    100%      { transform: rotate(0deg); }
-  }
-  .rotate-title {
-    font-size: 1.55rem; font-weight: 900; letter-spacing: 0.12em;
-    color: #fff; text-shadow: 0 0 18px var(--cyan); margin-bottom: 10px;
-  }
-  .rotate-sub {
-    font-size: 0.88rem; color: #b7c8ff; max-width: 310px; line-height: 1.5; margin-bottom: 24px;
-  }
-  .neon-btn {
-    padding: 14px 32px; font-size: 0.95rem; font-weight: 900; letter-spacing: 0.14em;
-    color: #040410; background: linear-gradient(90deg, var(--cyan), #7dfcff);
-    border: none; border-radius: 12px; cursor: pointer;
-    box-shadow: 0 0 26px rgba(0, 243, 255, 0.65);
-  }
-  .neon-btn:active { transform: scale(0.95); }
-
-  /* =========================================================
-     LANDSCAPE TITLE SPLASH
-     ========================================================= */
-  #splash {
-    position: fixed; inset: 0; z-index: 100;
-    background: radial-gradient(circle at 50% 35%, rgba(28, 10, 62, 0.88), rgba(4, 3, 12, 0.96));
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    text-align: center; padding: 16px; backdrop-filter: blur(8px);
-    transition: opacity 0.4s ease;
-  }
-  #splash.hidden { opacity: 0; pointer-events: none; }
-  .logo-title {
-    font-size: clamp(2rem, 6vw, 4rem); font-weight: 900; letter-spacing: 0.14em;
-    background: linear-gradient(90deg, var(--cyan), #fff, var(--pink));
-    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-    filter: drop-shadow(0 0 22px rgba(0, 243, 255, 0.65));
-    margin-bottom: 6px;
-  }
-  .logo-sub {
-    font-size: 0.82rem; color: #b7c8ff; letter-spacing: 0.24em;
-    text-transform: uppercase; margin-bottom: 18px;
-  }
-  .pill-row {
-    display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 22px;
-  }
-  .pill {
-    padding: 5px 12px; border-radius: 999px; font-size: 0.72rem;
-    background: rgba(0, 243, 255, 0.1); border: 1px solid var(--border); color: #e2fcff;
-  }
-
-  /* =========================================================
-     TOUCH CAMERA DRAG SURFACE (Behind HUD & Controls)
-     ========================================================= */
-  #cam-drag-zone {
-    position: fixed; inset: 0; z-index: 10; display: none;
-  }
-  #cam-drag-zone.active { display: block; }
-
-  /* =========================================================
-     COMPACT ANDROID LANDSCAPE HUD
-     ========================================================= */
-  #hud {
-    position: fixed; inset: 0; z-index: 20; pointer-events: none; display: none;
-    padding: env(safe-area-inset-top, 8px) env(safe-area-inset-right, 10px)
-             env(safe-area-inset-bottom, 8px) env(safe-area-inset-left, 10px);
-  }
-  #hud.active { display: block; }
-
-  /* Top Left: Radar + Compact Stats */
-  .top-left {
-    position: absolute; top: 10px; left: max(12px, env(safe-area-inset-left));
-    display: flex; align-items: flex-start; gap: 10px;
-  }
-  .minimap-wrap {
-    width: 104px; height: 104px; border-radius: 14px; overflow: hidden;
-    background: var(--glass); border: 1.5px solid var(--border);
-    box-shadow: 0 0 18px rgba(0, 243, 255, 0.25); position: relative;
-  }
-  #minimap { width: 100%; height: 100%; display: block; }
-  .stats-box {
-    background: var(--glass); border: 1px solid var(--border); border-radius: 11px;
-    padding: 6px 10px; backdrop-filter: blur(6px); min-width: 116px;
-  }
-  .stat-line {
-    display: flex; justify-content: space-between; gap: 8px;
-    font-size: 0.68rem; color: #b7c4e8; margin: 2px 0;
-  }
-  .stat-val { font-weight: 800; color: var(--cyan); font-variant-numeric: tabular-nums; }
-  .stat-val.gold { color: var(--gold); }
-  .stat-val.pink { color: var(--pink); }
-
-  /* Top Center: Quick Toggles */
-  .top-bar {
-    position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
-    display: flex; gap: 6px; pointer-events: auto;
-  }
-  .hud-btn {
-    background: var(--glass); border: 1px solid var(--border); color: #eafcff;
-    padding: 6px 10px; border-radius: 9px; font-size: 0.66rem; font-weight: 800;
-    letter-spacing: 0.06em; cursor: pointer; backdrop-filter: blur(6px);
-  }
-  .hud-btn.on, .hud-btn:active {
-    border-color: var(--pink); background: rgba(255, 0, 170, 0.28);
-    box-shadow: 0 0 12px rgba(255, 0, 170, 0.45);
-  }
-
-  /* Top Right: Speedometer + Nitro */
-  .speedo-box {
-    position: absolute; top: 10px; right: max(12px, env(safe-area-inset-right));
-    width: 156px; background: var(--glass); border: 1.5px solid var(--border);
-    border-radius: 13px; padding: 8px 11px; backdrop-filter: blur(8px);
-  }
-  .veh-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; }
-  .veh-name { font-size: 0.66rem; font-weight: 900; color: var(--pink); letter-spacing: 0.06em; }
-  .veh-type {
-    font-size: 0.56rem; padding: 1px 5px; border-radius: 5px;
-    background: rgba(0, 243, 255, 0.2); color: var(--cyan); font-weight: 800;
-  }
-  .speed-row { display: flex; align-items: baseline; justify-content: space-between; }
-  .speed-num {
-    font-size: 1.85rem; font-weight: 900; line-height: 1;
-    color: #fff; text-shadow: 0 0 14px rgba(0, 243, 255, 0.7);
-  }
-  .speed-unit { font-size: 0.58rem; color: #91a4d6; margin-left: 2px; }
-  .gear-box {
-    font-size: 1rem; font-weight: 900; color: var(--cyan);
-    border: 1px solid var(--border); border-radius: 6px; padding: 1px 7px;
-  }
-  .bar-track {
-    width: 100%; height: 6px; background: rgba(255, 255, 255, 0.1);
-    border-radius: 99px; overflow: hidden; margin-top: 6px;
-  }
-  #nitro-fill {
-    height: 100%; width: 100%;
-    background: linear-gradient(90deg, var(--cyan), var(--pink));
-  }
-  .drift-tag {
-    font-size: 0.58rem; font-weight: 800; letter-spacing: 0.08em;
-    color: #9eb0df; margin-top: 4px; display: flex; justify-content: space-between;
-  }
-
-  /* Stunt Banner & Vehicle Ride Prompt */
-  #stunt-banner {
-    position: absolute; top: 54px; left: 50%; transform: translateX(-50%);
-    text-align: center; pointer-events: none;
-  }
-  .stunt-msg {
-    font-size: 1.05rem; font-weight: 900; letter-spacing: 0.1em; color: #fff;
-    text-shadow: 0 0 14px var(--pink), 0 0 24px var(--cyan);
-    animation: popFade 1.5s ease forwards; white-space: nowrap;
-  }
-  @keyframes popFade {
-    0% { opacity: 0; transform: translateY(10px) scale(0.85); }
-    18% { opacity: 1; transform: translateY(0) scale(1.06); }
-    78% { opacity: 1; transform: translateY(-4px) scale(1); }
-    100% { opacity: 0; transform: translateY(-16px) scale(0.95); }
-  }
-  #interact-btn {
-    position: absolute; bottom: 26px; left: 50%; transform: translateX(-50%);
-    pointer-events: auto; display: none;
-    background: linear-gradient(90deg, rgba(0, 243, 255, 0.92), rgba(105, 255, 248, 0.92));
-    color: #050512; border: 2px solid #fff; border-radius: 999px;
-    padding: 10px 22px; font-size: 0.85rem; font-weight: 900; letter-spacing: 0.08em;
-    box-shadow: 0 0 24px rgba(0, 243, 255, 0.75);
-  }
-  #interact-btn:active { transform: translateX(-50%) scale(0.93); }
-
-  /* =========================================================
-     ANDROID TOUCH CONTROLS (LEFT JOYSTICK + RIGHT ACTION PADS)
-     ========================================================= */
-  #touch-layer {
-    position: fixed; inset: 0; z-index: 30; pointer-events: none; display: none;
-  }
-  #touch-layer.active { display: block; }
-
-  /* Left Virtual Analog Joystick */
-  #joy-zone {
-    position: absolute; bottom: 14px; left: max(18px, env(safe-area-inset-left));
-    width: 154px; height: 154px; pointer-events: auto;
-    display: flex; align-items: center; justify-content: center;
-  }
-  #joy-base {
-    width: 126px; height: 126px; border-radius: 50%;
-    background: radial-gradient(circle, rgba(0, 243, 255, 0.08) 0%, rgba(10, 14, 34, 0.58) 100%);
-    border: 2px solid rgba(0, 243, 255, 0.55);
-    box-shadow: 0 0 22px rgba(0, 243, 255, 0.22), inset 0 0 18px rgba(0, 243, 255, 0.14);
-    position: relative;
-  }
-  .joy-arrow {
-    position: absolute; font-size: 0.65rem; color: rgba(0, 243, 255, 0.55); font-weight: 900;
-  }
-  .joy-arrow.up { top: 6px; left: 50%; transform: translateX(-50%); }
-  .joy-arrow.down { bottom: 6px; left: 50%; transform: translateX(-50%); }
-  .joy-arrow.left { left: 8px; top: 50%; transform: translateY(-50%); }
-  .joy-arrow.right { right: 8px; top: 50%; transform: translateY(-50%); }
-  #joy-knob {
-    width: 54px; height: 54px; border-radius: 50%;
-    background: radial-gradient(circle at 35% 35%, #ffffff, var(--cyan) 55%, #0077aa 100%);
-    border: 2px solid #fff;
-    box-shadow: 0 0 18px rgba(0, 243, 255, 0.85);
-    position: absolute; top: 50%; left: 50%;
-    transform: translate(-50%, -50%);
-    pointer-events: none;
-  }
-
-  /* Right Action Button Clusters */
-  .action-pad {
-    position: absolute; bottom: 16px; right: max(18px, env(safe-area-inset-right));
-    display: none; gap: 10px; pointer-events: auto; align-items: flex-end;
-  }
-  .action-pad.show { display: flex; }
-
-  .pad-col { display: flex; flex-direction: column; gap: 10px; align-items: center; }
-
-  .t-btn {
-    width: 64px; height: 64px; border-radius: 50%;
-    background: rgba(10, 15, 36, 0.68); border: 2px solid rgba(0, 243, 255, 0.6);
-    color: #fff; font-weight: 900; font-size: 0.72rem; letter-spacing: 0.06em;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    backdrop-filter: blur(6px); box-shadow: 0 0 14px rgba(0, 243, 255, 0.22);
-    transition: transform 0.08s ease;
-  }
-  .t-btn.pedal {
-    width: 68px; height: 86px; border-radius: 18px; font-size: 0.8rem;
-  }
-  .t-btn.gas {
-    border-color: var(--lime); color: #d8ffcf;
-    background: rgba(20, 62, 24, 0.55); box-shadow: 0 0 16px rgba(57, 255, 20, 0.3);
-  }
-  .t-btn.brk {
-    border-color: #ff3b5c; color: #ffc2cd;
-    background: rgba(68, 12, 26, 0.55); box-shadow: 0 0 16px rgba(255, 59, 92, 0.3);
-  }
-  .t-btn.pink {
-    border-color: var(--pink); color: #ffb3e6;
-    background: rgba(64, 10, 50, 0.58); box-shadow: 0 0 16px rgba(255, 0, 170, 0.32);
-  }
-  .t-btn.gold {
-    border-color: var(--gold); color: #fff1a8;
-    background: rgba(64, 52, 10, 0.58);
-  }
-  .t-btn.small { width: 52px; height: 52px; font-size: 0.64rem; }
-  .t-btn.pressed {
-    transform: scale(0.9); filter: brightness(1.45);
-    box-shadow: 0 0 24px rgba(0, 243, 255, 0.85);
-  }
-
-  /* =========================================================
-     GARAGE MODAL (4 BIKES & 4 CARS)
-     ========================================================= */
-  #garage-modal {
-    position: fixed; inset: 0; z-index: 90; display: none;
-    align-items: center; justify-content: center; padding: 14px;
-    background: rgba(4, 4, 14, 0.82); backdrop-filter: blur(10px);
-  }
-  #garage-modal.open { display: flex; }
-  .garage-panel {
-    width: min(820px, 95vw); max-height: 90vh; overflow-y: auto;
-    background: rgba(10, 12, 28, 0.96); border: 1.5px solid var(--cyan);
-    border-radius: 16px; padding: 16px; box-shadow: 0 0 36px rgba(0, 243, 255, 0.32);
-  }
-  .garage-head {
-    display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;
-  }
-  .garage-head h2 { font-size: 1rem; letter-spacing: 0.12em; color: var(--cyan); }
-  .close-btn {
-    background: rgba(255, 0, 110, 0.25); border: 1px solid var(--pink); color: #fff;
-    padding: 6px 14px; border-radius: 8px; font-weight: 800; font-size: 0.78rem;
-  }
-  .garage-grid {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 10px;
-  }
-  .veh-card {
-    background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.15);
-    border-radius: 12px; padding: 11px; cursor: pointer;
-  }
-  .veh-card:active { border-color: var(--cyan); background: rgba(0, 243, 255, 0.16); }
-  .card-tag {
-    display: inline-block; font-size: 0.6rem; font-weight: 900; padding: 2px 7px;
-    border-radius: 99px; margin-bottom: 4px;
-  }
-  .card-tag.bike { background: rgba(0, 243, 255, 0.22); color: var(--cyan); }
-  .card-tag.car { background: rgba(255, 0, 170, 0.22); color: #ff80d5; }
-  .card-title { font-size: 0.9rem; font-weight: 900; margin-bottom: 3px; }
-  .card-desc { font-size: 0.66rem; color: #9eb0dc; margin-bottom: 8px; min-height: 24px; }
-  .mini-stat { display: flex; align-items: center; gap: 5px; font-size: 0.6rem; color: #c9d6f5; margin: 2px 0; }
-  .mini-bar { flex: 1; height: 4px; background: rgba(255,255,255,0.12); border-radius: 4px; overflow: hidden; }
-  .mini-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--cyan), var(--pink)); }
-</style>
-</head>
-<body>
-
-<!-- PORTRAIT ROTATE SCREEN -->
-<div id="rotate-overlay">
-  <div class="phone-anim"></div>
-  <div class="rotate-title">PLEASE ROTATE YOUR PHONE TO PLAY</div>
-  <div class="rotate-sub">
-    NEON HORIZON 3D is built for full-screen Android landscape gameplay with analog joystick &amp; touch controls.
-  </div>
-  <button class="neon-btn" id="btn-force-landscape">ROTATE &amp; FULLSCREEN</button>
-</div>
-
-<!-- LANDSCAPE SPLASH SCREEN -->
-<div id="splash">
-  <div class="logo-title">NEON HORIZON 3D</div>
-  <div class="logo-sub">Android Open World Cyber City</div>
-  <div class="pill-row">
-    <div class="pill">4 Neon Bikes</div>
-    <div class="pill">4 Hero Cars + Traffic</div>
-    <div class="pill">40 Walking Humans</div>
-    <div class="pill">Analog Joystick + Swipe Cam</div>
-  </div>
-  <button class="neon-btn" id="start-btn">PLAY FULLSCREEN</button>
-</div>
-
-<!-- 3D GAME CANVAS -->
-<canvas id="game-canvas"></canvas>
-
-<!-- FULLSCREEN SWIPE CAMERA LOOK ZONE -->
-<div id="cam-drag-zone"></div>
-
-<!-- HUD OVERLAY -->
-<div id="hud">
-  <div class="top-left">
-    <div class="minimap-wrap">
-      <canvas id="minimap" width="120" height="120"></canvas>
+    <!-- Loading Overlay -->
+    <div id="loading-overlay" class="overlay visible" role="status" aria-live="polite">
+      <div class="panel loading-panel">
+        <p class="eyebrow">PHASE 1 — TECHNICAL BUILD</p>
+        <h1>DEADFALL</h1>
+        <p id="loading-status" class="status-text">Initializing engine…</p>
+        <div class="progress-track">
+          <div id="loading-bar" class="progress-fill" style="width: 8%"></div>
+        </div>
+        <p class="hint-text">WebGL2 + Havok Physics V2 (WASM)</p>
+      </div>
     </div>
-    <div class="stats-box">
-      <div class="stat-line"><span>CREDITS</span><span class="stat-val gold" id="ui-credits">0 ₵</span></div>
-      <div class="stat-line"><span>STUNT</span><span class="stat-val pink" id="ui-score">0</span></div>
-      <div class="stat-line"><span>ORBS</span><span class="stat-val" id="ui-orbs">0 / 30</span></div>
-    </div>
-  </div>
 
-  <div class="top-bar">
-    <button class="hud-btn" id="btn-garage">GARAGE</button>
-    <button class="hud-btn" id="btn-cam">CAM</button>
-    <button class="hud-btn" id="btn-rain">RAIN</button>
-    <button class="hud-btn on" id="btn-music">SYNTH</button>
-    <button class="hud-btn" id="btn-fs">FULL</button>
-  </div>
+    <!-- Error Overlay -->
+    <div id="error-overlay" class="overlay" role="alert">
+      <div class="panel error-panel">
+        <p class="eyebrow danger">INITIALIZATION ERROR</p>
+        <h2 id="error-title">Unable to start 3D engine</h2>
+        <p id="error-message" class="status-text"></p>
+        <pre id="error-details" class="error-details"></pre>
+        <div class="button-row">
+          <button id="btn-retry" class="btn primary" type="button">Reload App</button>
+        </div>
+      </div>
+    </div>
 
-  <div class="speedo-box">
-    <div class="veh-header">
-      <span class="veh-name" id="ui-veh-name">NEON RUNNER</span>
-      <span class="veh-type" id="ui-veh-type">FOOT</span>
-    </div>
-    <div class="speed-row">
-      <div><span class="speed-num" id="ui-speed">0</span><span class="speed-unit">KM/H</span></div>
-      <div class="gear-box" id="ui-gear">W</div>
-    </div>
-    <div class="bar-track"><div id="nitro-fill"></div></div>
-    <div class="drift-tag">
-      <span id="ui-drift-label">GRIP</span>
-      <span id="ui-nitro-pct">100%</span>
-    </div>
-  </div>
+    <!-- Minimal Phase 1 HUD -->
+    <header id="hud-top" class="hud-top hidden">
+      <div id="diag-panel" class="diag-card">
+        <div><span>FPS</span><strong id="stat-fps">--</strong></div>
+        <div><span>DRAWS</span><strong id="stat-draws">--</strong></div>
+        <div><span>TRIS</span><strong id="stat-tris">--</strong></div>
+        <div><span>SCALE</span><strong id="stat-scale">--</strong></div>
+        <div><span>HAVOK</span><strong id="stat-havok">INIT</strong></div>
+      </div>
 
-  <div id="stunt-banner"></div>
-  <button id="interact-btn">RIDE VEHICLE</button>
-</div>
+      <div class="hud-actions">
+        <button id="btn-physics-test" class="btn secondary" type="button">Drop Crate</button>
+        <button id="btn-fullscreen" class="btn secondary" type="button">Fullscreen</button>
+        <button id="btn-settings" class="btn primary" type="button">Settings</button>
+      </div>
+    </header>
 
-<!-- ANDROID MULTI-TOUCH CONTROLLER LAYER -->
-<div id="touch-layer">
-  <!-- Left Analog Thumb Joystick (360° Walk + Smooth Vehicle Steer/Drive) -->
-  <div id="joy-zone">
-    <div id="joy-base">
-      <span class="joy-arrow up">▲</span>
-      <span class="joy-arrow down">▼</span>
-      <span class="joy-arrow left">◀</span>
-      <span class="joy-arrow right">▶</span>
-      <div id="joy-knob"></div>
-    </div>
-  </div>
+    <footer id="hud-bottom" class="hud-bottom hidden">
+      <div class="touch-hint">
+        Drag to orbit third-person camera • Pinch / scroll to zoom • Greybox 150m × 150m test sector
+      </div>
+    </footer>
 
-  <!-- Right Pad: ON-FOOT CONTROLS -->
-  <div class="action-pad show" id="pad-foot">
-    <div class="pad-col">
-      <div class="t-btn pink" data-btn="sprint">SPRINT</div>
-    </div>
-    <div class="pad-col">
-      <div class="t-btn" data-btn="jump">JUMP</div>
-    </div>
-  </div>
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="overlay" aria-hidden="true">
+      <div class="panel settings-panel">
+        <div class="modal-header">
+          <h2>Graphics &amp; System Settings</h2>
+          <button id="btn-close-settings" class="btn ghost" type="button" aria-label="Close">✕</button>
+        </div>
 
-  <!-- Right Pad: DRIVING / BIKE CONTROLS -->
-  <div class="action-pad" id="pad-drive">
-    <div class="pad-col">
-      <div class="t-btn small gold" data-action="exit">EXIT</div>
-      <div class="t-btn small" data-action="horn">HORN</div>
-    </div>
-    <div class="pad-col">
-      <div class="t-btn pink" data-btn="nitro">NOS</div>
-      <div class="t-btn" data-btn="drift">DRIFT</div>
-    </div>
-    <div class="pad-col">
-      <div class="t-btn pedal brk" data-btn="brake">BRK<br>REV</div>
-    </div>
-    <div class="pad-col">
-      <div class="t-btn pedal gas" data-btn="gas">GAS</div>
-    </div>
-  </div>
-</div>
+        <div class="setting-group">
+          <label for="select-quality">Graphics Quality</label>
+          <select id="select-quality">
+            <option value="low">Low (Max Battery / Older Android)</option>
+            <option value="medium">Medium (Vivo T4 5G Default)</option>
+            <option value="high">High (Desktop / Flagship)</option>
+          </select>
+        </div>
 
-<!-- GARAGE MODAL -->
-<div id="garage-modal">
-  <div class="garage-panel">
-    <div class="garage-head">
-      <h2>CYBER GARAGE — 4 BIKES &amp; 4 CARS</h2>
-      <button class="close-btn" id="close-garage">CLOSE</button>
-    </div>
-    <div class="garage-grid" id="garage-grid"></div>
-  </div>
-</div>
+        <div class="setting-group toggle-row">
+          <div>
+            <label for="toggle-adaptive">Adaptive Resolution</label>
+            <small>Automatically lowers render scale if FPS drops below 30</small>
+          </div>
+          <input id="toggle-adaptive" type="checkbox" checked />
+        </div>
 
-<!-- 3D ENGINE + MODULAR GAME PARTS 2, 3, 4 -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="horizontal_part2.js"></script>
-<script src="horizontal_part3.js"></script>
-<script src="horizontal_part4.js"></script>
-</body>
+        <div class="setting-group toggle-row">
+          <div>
+            <label for="toggle-diagnostics">Show Performance Overlay</label>
+            <small>FPS, draw calls, triangles, and Havok status</small>
+          </div>
+          <input id="toggle-diagnostics" type="checkbox" checked />
+        </div>
+
+        <div class="button-row">
+          <button id="btn-reset-settings" class="btn ghost" type="button">Reset Defaults</button>
+          <button id="btn-apply-close" class="btn primary" type="button">Done</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
 </html>
