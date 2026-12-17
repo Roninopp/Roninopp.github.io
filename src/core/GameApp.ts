@@ -104,7 +104,7 @@ export class GameApp {
       this.characterAvatar = new CharacterAvatar(this.scene);
       const avatarResult = await this.characterAvatar.load();
       this.characterAssetMode = avatarResult.mode;
-      this.worldManager.registerShadowCasters(avatarResult.shadowCasters);
+      this.worldManager.registerPlayerAvatar(avatarResult.shadowCasters);
 
       this.playerController = new PlayerController(
         this.scene,
