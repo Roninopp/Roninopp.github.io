@@ -8,7 +8,7 @@
     />
     <meta name="theme-color" content="#080a0e" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <title>Deadfall — Phase 3 Abandoned House &amp; Environment</title>
+    <title>Deadfall — Phase 4 Combat System</title>
   </head>
   <body>
     <canvas id="render-canvas" aria-label="3D Game Viewport"></canvas>
@@ -20,7 +20,7 @@
         <p class="eyebrow">BEST EXPERIENCE IN LANDSCAPE</p>
         <h2>Rotate Your Phone</h2>
         <p class="status-text">
-          Turn your device sideways for comfortable dual-thumb movement, camera look, and flashlight controls.
+          Turn your device sideways for comfortable dual-thumb movement, aiming, and combat controls.
         </p>
         <div class="button-stack">
           <button id="btn-lock-landscape" class="btn primary" type="button">
@@ -36,7 +36,7 @@
     <!-- Loading Overlay -->
     <div id="loading-overlay" class="overlay visible" role="status" aria-live="polite">
       <div class="panel loading-panel">
-        <p class="eyebrow">PHASE 3 — ABANDONED HOUSE &amp; RAINSTORM</p>
+        <p class="eyebrow">PHASE 4 — KNIFE &amp; PISTOL COMBAT</p>
         <h1>DEADFALL</h1>
         <p id="loading-status" class="status-text">Initializing engine…</p>
         <div class="progress-track">
@@ -58,6 +58,19 @@
         </div>
       </div>
     </div>
+
+    <!-- Center Dynamic Crosshair & Hitmarker -->
+    <div id="combat-reticle" class="combat-reticle hidden" aria-hidden="true">
+      <span class="reticle-tick top"></span>
+      <span class="reticle-tick bottom"></span>
+      <span class="reticle-tick left"></span>
+      <span class="reticle-tick right"></span>
+      <span class="reticle-dot"></span>
+      <div id="hit-marker" class="hit-marker hidden">✕</div>
+    </div>
+
+    <!-- Pickup / Event Toast -->
+    <div id="pickup-toast" class="pickup-toast hidden" role="status" aria-live="polite"></div>
 
     <!-- Top HUD -->
     <header id="hud-top" class="hud-top hidden">
@@ -97,10 +110,23 @@
         <span id="stance-badge" class="stance-badge">IDLE</span>
         <span id="zone-badge" class="zone-badge">FOREST ROAD</span>
       </div>
-      <div class="desktop-hint">WASD Move • Shift Sprint • C Crouch • F Light • E Interact</div>
+      <div class="desktop-hint">
+        WASD Move • RMB Aim • LMB Fire/Slash • R Reload • Q Swap • E Interact
+      </div>
     </section>
 
-    <!-- Contextual Interact Button (Works on both Mobile & Desktop) -->
+    <!-- Equipped Weapon & Ammo HUD -->
+    <section id="weapon-panel" class="weapon-card hidden" aria-label="Equipped Weapon">
+      <div class="weapon-row">
+        <span id="weapon-name" class="weapon-name">SURVIVAL KNIFE</span>
+        <span id="weapon-ammo" class="weapon-ammo">MELEE</span>
+      </div>
+      <div id="reload-track" class="reload-track hidden">
+        <div id="reload-bar" class="reload-fill" style="width: 0%"></div>
+      </div>
+    </section>
+
+    <!-- Contextual Interact Button (Doors & Back Study Pistol Pickup) -->
     <button id="btn-interact" class="interact-pill hidden" type="button">OPEN DOOR</button>
 
     <!-- Multi-Touch Mobile Controls Layer -->
@@ -116,8 +142,14 @@
       <div class="action-cluster">
         <button id="btn-touch-sprint" class="touch-btn" type="button">SPRINT</button>
         <button id="btn-touch-crouch" class="touch-btn" type="button">CROUCH</button>
+        <button id="btn-touch-aim" class="touch-btn hidden" type="button">AIM</button>
+
         <button id="btn-touch-flashlight" class="touch-btn active" type="button">LIGHT</button>
+        <button id="btn-touch-swap" class="touch-btn hidden" type="button">PISTOL</button>
+        <button id="btn-touch-reload" class="touch-btn hidden" type="button">RELOAD</button>
+
         <button id="btn-touch-jump" class="touch-btn jump" type="button">JUMP</button>
+        <button id="btn-touch-attack" class="touch-btn attack" type="button">SLASH</button>
       </div>
     </div>
 
@@ -165,7 +197,7 @@
         <div class="setting-group toggle-row">
           <div>
             <label for="toggle-touch-controls">Show On-Screen Touch Controls</label>
-            <small>Virtual joystick, look pad, and Sprint/Crouch/Light/Jump buttons</small>
+            <small>Virtual joystick, look pad, and movement/combat buttons</small>
           </div>
           <input id="toggle-touch-controls" type="checkbox" checked />
         </div>
