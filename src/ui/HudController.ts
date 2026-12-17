@@ -63,6 +63,7 @@ export class HudController {
   private readonly toggleAdaptive = requireEl<HTMLInputElement>('toggle-adaptive');
   private readonly toggleDiagnostics = requireEl<HTMLInputElement>('toggle-diagnostics');
   private readonly toggleTouchControls = requireEl<HTMLInputElement>('toggle-touch-controls');
+  private readonly toggleLightning = requireEl<HTMLInputElement>('toggle-lightning');
 
   constructor(bus: EventBus<GameEventMap>, saveRepo: ISaveRepository, initialSettings: UserSettings) {
     this.bus = bus;
@@ -120,6 +121,10 @@ export class HudController {
     this.toggleTouchControls.addEventListener('change', () => {
       this.updateSetting({ showTouchControls: this.toggleTouchControls.checked });
     });
+
+    this.toggleLightning.addEventListener('change', () => {
+      this.updateSetting({ lightningEnabled: this.toggleLightning.checked });
+    });
   }
 
   private bindBusEvents(): void {
@@ -173,6 +178,7 @@ export class HudController {
     this.toggleAdaptive.checked = this.currentSettings.adaptiveResolution;
     this.toggleDiagnostics.checked = this.currentSettings.showDiagnostics;
     this.toggleTouchControls.checked = this.currentSettings.showTouchControls;
+    this.toggleLightning.checked = this.currentSettings.lightningEnabled;
     this.diagPanel.classList.toggle('hidden', !this.currentSettings.showDiagnostics);
   }
 
