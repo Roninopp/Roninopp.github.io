@@ -1,5 +1,5 @@
 import { STORAGE_KEYS } from '../config/gameConstants';
-import { getDefaultGraphicsQuality } from '../config/platform';
+import { getDefaultGraphicsQuality, isMobileDevice } from '../config/platform';
 import type { GraphicsQuality } from '../config/graphicsPresets';
 import type { UserSettings } from '../types/events';
 
@@ -16,6 +16,7 @@ export function createDefaultSettings(): UserSettings {
     graphicsQuality: getDefaultGraphicsQuality(),
     adaptiveResolution: true,
     showDiagnostics: true,
+    showTouchControls: isMobileDevice(),
   };
 }
 
@@ -56,6 +57,10 @@ export class LocalStorageSaveRepository implements ISaveRepository {
           typeof parsed.showDiagnostics === 'boolean'
             ? parsed.showDiagnostics
             : defaults.showDiagnostics,
+        showTouchControls:
+          typeof parsed.showTouchControls === 'boolean'
+            ? parsed.showTouchControls
+            : defaults.showTouchControls,
       };
     } catch {
       return defaults;
