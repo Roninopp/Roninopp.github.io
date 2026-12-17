@@ -24,16 +24,21 @@ export const COMBAT_CONFIG = {
   KNIFE_DAMAGE: 28,
   KNIFE_RANGE_METERS: 2.15,
   KNIFE_COOLDOWN_SEC: 0.46,
+  KNIFE_SLASH_DURATION_SEC: 0.3,
   KNIFE_STAMINA_COST: 10,
   KNIFE_ARC_HALF_ANGLE_RAD: 0.95,
   PISTOL_DAMAGE: 35,
+  /** Precision damage when firing through the 2X pistol scope. */
+  PISTOL_SCOPED_DAMAGE: 50,
   PISTOL_RANGE_METERS: 58,
+  PISTOL_SCOPED_RANGE_METERS: 78,
   PISTOL_COOLDOWN_SEC: 0.24,
   PISTOL_MAG_SIZE: 12,
   PISTOL_START_RESERVE: 24,
   PISTOL_RELOAD_SEC: 1.45,
-  PISTOL_HIP_SPREAD_RAD: 0.036,
-  PISTOL_AIM_SPREAD_RAD: 0.008,
+  PISTOL_HIP_SPREAD_RAD: 0.034,
+  /** Pinpoint accuracy when looking through the 2X pistol scope. */
+  PISTOL_AIM_SPREAD_RAD: 0.002,
   PISTOL_RECOIL_PITCH_RAD: 0.028,
   PISTOL_RECOIL_YAW_RAD: 0.011,
   /** Back Study Desk top inside the Abandoned House East Wing. */
@@ -59,10 +64,10 @@ export const NIGHT_ATMOSPHERE_CONFIG = {
   MOON_SKY_DIR_Z: 0.9,
   MOON_DISTANCE: 145,
   MOON_DIAMETER: 24,
-  /** Calibrated for normal (~50%) phone brightness on AMOLED displays without washing out horror tone. */
-  MOBILE_EXPOSURE: 1.28,
-  MOBILE_CONTRAST: 1.12,
-  VIGNETTE_WEIGHT: 1.5,
+  /** Brighter moonlit night calibration readable at normal phone brightness without washing out horror mood. */
+  MOBILE_EXPOSURE: 1.58,
+  MOBILE_CONTRAST: 1.08,
+  VIGNETTE_WEIGHT: 1.05,
 } as const;
 
 export const PLAYER_CONFIG = {
@@ -101,13 +106,14 @@ export const PLAYER_CONFIG = {
 
 export const CAMERA_CONFIG = {
   DEFAULT_DISTANCE: 3.8,
-  AIM_DISTANCE: 2.55,
+  AIM_DISTANCE: 2.15,
   MIN_DISTANCE: 2.6,
   MAX_DISTANCE: 9.0,
   SHOULDER_RIGHT_OFFSET: 0.48,
-  AIM_SHOULDER_RIGHT_OFFSET: 0.64,
+  AIM_SHOULDER_RIGHT_OFFSET: 0.56,
   DEFAULT_FOV: 0.88,
-  AIM_FOV: 0.72,
+  /** True 2.0X optical scope magnification (tan(0.88/2) / 2 -> 0.46 rad). */
+  AIM_FOV: 0.46,
   MIN_PITCH_RAD: -0.55,
   MAX_PITCH_RAD: 1.05,
   LOOK_SENSITIVITY: 0.0052,
