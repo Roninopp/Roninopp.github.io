@@ -12,6 +12,13 @@ export type PlayerLocomotionState =
 
 export type CharacterAssetMode = 'glb-local' | 'glb-soldier' | 'fallback-rig';
 
+export type WorldZoneName = 'FOREST ROAD' | 'ABANDONED HOUSE';
+
+export interface InteractPromptPayload {
+  id: string;
+  label: string;
+}
+
 export interface UserSettings {
   graphicsQuality: GraphicsQuality;
   adaptiveResolution: boolean;
@@ -46,5 +53,8 @@ export interface GameEventMap {
   'diagnostics:update': DiagnosticsSnapshot;
   'player:vitals': PlayerVitalsSnapshot;
   'player:state': { state: PlayerLocomotionState };
+  'player:flashlight': { enabled: boolean };
+  'world:zone': { zone: WorldZoneName };
+  'interact:prompt': InteractPromptPayload | null;
   'physics:spawnTestBody': undefined;
 }
