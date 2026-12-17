@@ -1,9 +1,31 @@
 import type { GraphicsQuality } from '../config/graphicsPresets';
 
+export type PlayerLocomotionState =
+  | 'idle'
+  | 'walk'
+  | 'run'
+  | 'sprint'
+  | 'crouchIdle'
+  | 'crouchWalk'
+  | 'jump'
+  | 'fall';
+
+export type CharacterAssetMode = 'glb' | 'fallback-rig';
+
 export interface UserSettings {
   graphicsQuality: GraphicsQuality;
   adaptiveResolution: boolean;
   showDiagnostics: boolean;
+  showTouchControls: boolean;
+}
+
+export interface PlayerVitalsSnapshot {
+  health: number;
+  maxHealth: number;
+  stamina: number;
+  maxStamina: number;
+  exhausted: boolean;
+  isDead: boolean;
 }
 
 export interface DiagnosticsSnapshot {
@@ -13,6 +35,7 @@ export interface DiagnosticsSnapshot {
   renderScaleLabel: string;
   havokReady: boolean;
   activePhysicsBodies: number;
+  characterAssetMode: CharacterAssetMode;
 }
 
 export interface GameEventMap {
@@ -21,5 +44,7 @@ export interface GameEventMap {
   'error:fatal': { title: string; message: string; details?: string };
   'settings:changed': UserSettings;
   'diagnostics:update': DiagnosticsSnapshot;
+  'player:vitals': PlayerVitalsSnapshot;
+  'player:state': { state: PlayerLocomotionState };
   'physics:spawnTestBody': undefined;
 }
