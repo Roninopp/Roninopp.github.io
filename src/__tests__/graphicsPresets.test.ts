@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CAMERA_CONFIG } from '../config/gameConstants';
 import {
   computeHardwareScalingLevel,
   computeMoonlightDirection,
@@ -23,5 +24,10 @@ describe('computeHardwareScalingLevel', () => {
     expect(dir.x).toBeLessThan(0);
     expect(dir.z).toBeLessThan(0);
     expect(Math.hypot(dir.x, dir.y, dir.z)).toBeCloseTo(1.0, 5);
+  });
+
+  it('uses tuned medium fog density (0.022) and default follow camera distance (3.8)', () => {
+    expect(GRAPHICS_PRESETS.medium.fogDensity).toBe(0.022);
+    expect(CAMERA_CONFIG.DEFAULT_DISTANCE).toBe(3.8);
   });
 });
