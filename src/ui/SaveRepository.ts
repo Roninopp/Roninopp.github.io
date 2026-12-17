@@ -88,3 +88,4 @@ export class LocalStorageSaveRepository implements ISaveRepository {
     return defaults;
   }
 }
+
