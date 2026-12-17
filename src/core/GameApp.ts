@@ -7,11 +7,14 @@ import { checkRuntimeCapabilities } from '../config/platform';
 import type {
   CharacterAssetMode,
   GameEventMap,
+  InteractPromptPayload,
   PlayerLocomotionState,
   UserSettings,
+  WorldZoneName,
 } from '../types/events';
 import { CameraRig } from '../player/CameraRig';
 import { CharacterAvatar } from '../player/CharacterAvatar';
+import { FlashlightSystem } from '../player/FlashlightSystem';
 import { InputManager } from '../player/InputManager';
 import { PlayerController } from '../player/PlayerController';
 import { WorldManager } from '../world/WorldManager';
@@ -38,9 +41,12 @@ export class GameApp {
   private characterAvatar: CharacterAvatar | null = null;
   private playerController: PlayerController | null = null;
   private cameraRig: CameraRig | null = null;
+  private flashlight: FlashlightSystem | null = null;
 
   private characterAssetMode: CharacterAssetMode = 'fallback-rig';
   private lastEmittedState: PlayerLocomotionState | null = null;
+  private lastEmittedZone: WorldZoneName | null = null;
+  private activeInteractPrompt: InteractPromptPayload | null = null;
   private readonly cameraAnchorScratch = new Vector3();
 
   private isPaused = false;
@@ -67,7 +73,7 @@ export class GameApp {
 
       const preset = GRAPHICS_PRESETS[this.settings.graphicsQuality];
 
-      this.bus.emit('loading:progress', { percent: 26, message: 'Starting Babylon.js engine…' });
+      this.bus.emit('loading:progress', { percent: 24, message: 'Starting Babylon.js engine…' });
       this.engineManager = new EngineManager(this.canvas, preset, {
         onContextLost: () => {
           this.isPaused = true;
@@ -81,22 +87,22 @@ export class GameApp {
       this.instrumentation = new SceneInstrumentation(this.scene);
 
       this.bus.emit('loading:progress', {
-        percent: 45,
+        percent: 42,
         message: 'Loading Havok Physics V2 (WASM)…',
       });
       this.physicsManager = new PhysicsManager();
       await this.physicsManager.initialize(this.scene);
 
       this.bus.emit('loading:progress', {
-        percent: 65,
-        message: 'Building moonlit night atmosphere & 150m sector…',
+        percent: 62,
+        message: 'Building abandoned house, road & rainstorm…',
       });
       this.worldManager = new WorldManager(this.scene);
       this.worldManager.build(preset);
 
       this.bus.emit('loading:progress', {
         percent: 82,
-        message: 'Loading rigged 3D survivor & controls…',
+        message: 'Loading rigged 3D survivor & flashlight…',
       });
       this.inputManager = new InputManager(this.canvas);
       this.touchControls = new TouchControlsUI(this.inputManager, this.settings.showTouchControls);
@@ -113,11 +119,18 @@ export class GameApp {
       );
       this.cameraRig = new CameraRig(this.scene, this.physicsManager);
 
+      this.flashlight = new FlashlightSystem(this.scene, preset);
+      this.flashlight.registerShadowCasters(this.worldManager.getFlashlightShadowCasters());
+      // Refresh frozen world/house materials once so they bind the newly created flashlight SpotLight
+      this.worldManager.refreshFrozenMaterials();
+
       this.bindAppEvents();
       document.addEventListener('visibilitychange', this.onVisibilityChangeBound);
 
       this.bus.emit('player:vitals', this.playerController.vitals.getSnapshot());
       this.bus.emit('player:state', { state: this.playerController.getLocomotionState() });
+      this.bus.emit('player:flashlight', { enabled: this.flashlight.isEnabled() });
+      this.bus.emit('world:zone', { zone: this.worldManager.getCurrentZone() });
       this.bus.emit('loading:progress', { percent: 100, message: 'Ready' });
       this.bus.emit('loading:ready', { havokReady: this.physicsManager.isReady() });
 
@@ -141,6 +154,7 @@ export class GameApp {
       if (qualityChanged && this.engineManager && this.worldManager) {
         const preset = GRAPHICS_PRESETS[nextSettings.graphicsQuality];
         this.engineManager.setPreset(preset);
+        this.flashlight?.applyGraphicsPreset(preset);
         this.worldManager.applyGraphicsPreset(preset);
       }
 
@@ -164,10 +178,18 @@ export class GameApp {
     this.lastFrameTime = now;
     const dt = Math.min(Math.max(rawDt, 0.001), WORLD_CONFIG.MAX_DELTA_SECONDS);
 
-    this.worldManager?.update(dt);
-
     if (this.inputManager && this.playerController && this.cameraRig) {
       const inputState = this.inputManager.consumeFrameState();
+
+      if (inputState.flashlightToggleRequested && this.flashlight) {
+        const isOn = this.flashlight.toggle();
+        this.bus.emit('player:flashlight', { enabled: isOn });
+      }
+
+      if (inputState.interactRequested && this.activeInteractPrompt && this.worldManager) {
+        this.worldManager.triggerInteract(this.activeInteractPrompt.id);
+      }
+
       this.playerController.update(dt, inputState, this.cameraRig.getYaw());
 
       const anchor = this.playerController.getCameraAnchorPosition(this.cameraAnchorScratch);
@@ -179,10 +201,33 @@ export class GameApp {
         inputState.zoomDelta,
       );
 
+      const feetPos = this.playerController.getFeetPosition();
+      const aimDir = this.cameraRig.camera.getDirection(Vector3.Forward());
+      this.flashlight?.update(dt, feetPos, this.playerController.getIsCrouching(), aimDir);
+      this.worldManager?.update(dt, feetPos);
+
+      // Contextual door interact prompt
+      const nextPrompt = this.worldManager?.getNearestInteractPrompt(feetPos) ?? null;
+      if (
+        nextPrompt?.id !== this.activeInteractPrompt?.id ||
+        nextPrompt?.label !== this.activeInteractPrompt?.label
+      ) {
+        this.activeInteractPrompt = nextPrompt;
+        this.touchControls?.setInteractPrompt(nextPrompt);
+        this.bus.emit('interact:prompt', nextPrompt);
+      }
+
+      const nextZone = this.worldManager?.getCurrentZone() ?? 'FOREST ROAD';
+      if (nextZone !== this.lastEmittedZone) {
+        this.lastEmittedZone = nextZone;
+        this.bus.emit('world:zone', { zone: nextZone });
+      }
+
       const vitalsSnap = this.playerController.vitals.getSnapshot();
       this.touchControls?.syncButtonStates(
         this.playerController.getIsCrouching(),
         vitalsSnap.exhausted,
+        this.flashlight?.isEnabled() ?? false,
       );
 
       const nextState = this.playerController.getLocomotionState();
@@ -249,6 +294,7 @@ export class GameApp {
 
   public dispose(): void {
     document.removeEventListener('visibilitychange', this.onVisibilityChangeBound);
+    this.flashlight?.dispose();
     this.touchControls?.dispose();
     this.inputManager?.dispose();
     this.playerController?.dispose();
