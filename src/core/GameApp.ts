@@ -24,7 +24,6 @@ export class GameApp {
   private physicsManager: PhysicsManager | null = null;
   private cameraRig: CameraRig | null = null;
   private worldManager: WorldManager | null = null;
-  private hudController: HudController | null = null;
 
   private isPaused = false;
   private lastDiagTick = 0;
@@ -34,7 +33,7 @@ export class GameApp {
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.settings = this.saveRepo.loadSettings();
-    this.hudController = new HudController(this.bus, this.saveRepo, this.settings);
+    new HudController(this.bus, this.saveRepo, this.settings);
     this.onVisibilityChangeBound = () => this.handleVisibilityChange();
   }
 
@@ -170,6 +169,5 @@ export class GameApp {
     this.scene?.dispose();
     this.engineManager?.dispose();
     this.bus.clear();
-    this.hudController = null;
   }
 }
