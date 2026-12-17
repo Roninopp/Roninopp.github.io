@@ -47,6 +47,12 @@ export class WorldManager {
     this.rebuildForestCount(preset.maxTreeInstances);
   }
 
+  public registerShadowCasters(meshes: AbstractMesh[]): void {
+    for (const mesh of meshes) {
+      this.addShadowCaster(mesh);
+    }
+  }
+
   public spawnPhysicsTestCrate(): void {
     if (this.testCrates.length >= MAX_TEST_CRATES) {
       const oldest = this.testCrates.shift();
@@ -58,7 +64,7 @@ export class WorldManager {
     }
 
     const offsetX = (Math.random() - 0.5) * 4.0;
-    const offsetZ = (Math.random() - 0.5) * 4.0;
+    const offsetZ = 3.5 + (Math.random() - 0.5) * 3.0;
     const crate = MeshBuilder.CreateBox(
       `havokTestCrate_${Date.now()}`,
       { size: 0.9 },
@@ -105,9 +111,9 @@ export class WorldManager {
 
   private createLighting(preset: GraphicsPreset): void {
     const ambientSky = new HemisphericLight('nightSkyLight', new Vector3(0, 1, 0), this.scene);
-    ambientSky.intensity = 0.28;
-    ambientSky.diffuse = new Color3(0.32, 0.42, 0.56);
-    ambientSky.groundColor = new Color3(0.06, 0.07, 0.08);
+    ambientSky.intensity = 0.34;
+    ambientSky.diffuse = new Color3(0.36, 0.46, 0.6);
+    ambientSky.groundColor = new Color3(0.07, 0.08, 0.09);
 
     this.moonLight = new DirectionalLight(
       'moonDirectionalLight',
@@ -115,8 +121,8 @@ export class WorldManager {
       this.scene,
     );
     this.moonLight.position = new Vector3(24, 42, 18);
-    this.moonLight.intensity = 1.35;
-    this.moonLight.diffuse = new Color3(0.58, 0.7, 0.88);
+    this.moonLight.intensity = 1.45;
+    this.moonLight.diffuse = new Color3(0.6, 0.72, 0.9);
     this.moonLight.specular = new Color3(0.4, 0.48, 0.6);
 
     this.rebuildShadowGenerator(preset);
@@ -192,21 +198,6 @@ export class WorldManager {
   }
 
   private createGreyboxLandmarks(): void {
-    const markerMat = new PBRMaterial('spawnProxyMat', this.scene);
-    markerMat.albedoColor = new Color3(0.26, 0.34, 0.42);
-    markerMat.roughness = 0.65;
-    markerMat.metallic = 0.1;
-
-    const playerProxy = MeshBuilder.CreateCapsule(
-      'phase1PlayerScaleProxy',
-      { height: 1.75, radius: 0.35 },
-      this.scene,
-    );
-    playerProxy.position = new Vector3(-2.4, 0.875, 0);
-    playerProxy.material = markerMat;
-    playerProxy.receiveShadows = true;
-    this.addShadowCaster(playerProxy);
-
     const houseMat = new PBRMaterial('houseFootprintMat', this.scene);
     houseMat.albedoColor = new Color3(0.18, 0.16, 0.15);
     houseMat.roughness = 0.92;
@@ -224,12 +215,36 @@ export class WorldManager {
     houseShell.freezeWorldMatrix();
     this.addShadowCaster(houseShell);
 
-    new PhysicsAggregate(
-      houseShell,
-      PhysicsShapeType.BOX,
-      { mass: 0, friction: 0.8 },
-      this.scene,
-    );
+    new PhysicsAggregate(houseShell, PhysicsShapeType.BOX, { mass: 0, friction: 0.8 }, this.scene);
+
+    // Phase 2 crouch-clearance & jump-step greybox test rig beside the road
+    const concreteMat = new PBRMaterial('testStructureMat', this.scene);
+    concreteMat.albedoColor = new Color3(0.24, 0.24, 0.25);
+    concreteMat.roughness = 0.88;
+    concreteMat.metallic = 0.04;
+    concreteMat.freeze();
+
+    const createStaticBox = (
+      name: string,
+      dims: { width: number; height: number; depth: number },
+      pos: Vector3,
+    ): void => {
+      const box = MeshBuilder.CreateBox(name, dims, this.scene);
+      box.position.copyFrom(pos);
+      box.material = concreteMat;
+      box.receiveShadows = true;
+      box.freezeWorldMatrix();
+      this.addShadowCaster(box);
+      new PhysicsAggregate(box, PhysicsShapeType.BOX, { mass: 0, friction: 0.8 }, this.scene);
+    };
+
+    // Low concrete archway (1.35m underside clearance: walk blocked, crouch passes cleanly)
+    createStaticBox('crouchArchPillarL', { width: 0.6, height: 2.2, depth: 0.8 }, new Vector3(-7.6, 1.1, 6));
+    createStaticBox('crouchArchPillarR', { width: 0.6, height: 2.2, depth: 0.8 }, new Vector3(-4.4, 1.1, 6));
+    createStaticBox('crouchArchBeam', { width: 3.8, height: 0.65, depth: 1.2 }, new Vector3(-6.0, 1.68, 6));
+
+    // Low step block to test jumping onto ledges
+    createStaticBox('jumpTestLedge', { width: 2.4, height: 0.75, depth: 2.4 }, new Vector3(-6.0, 0.375, -1.5));
   }
 
   private createInstancedForest(treeCount: number): void {
@@ -284,8 +299,9 @@ export class WorldManager {
       const x = (rand() * 2 - 1) * half;
       const z = (rand() * 2 - 1) * half;
 
-      if (Math.abs(x) < WORLD_CONFIG.ROAD_WIDTH_METERS + 2.5) continue;
+      if (Math.abs(x) < WORLD_CONFIG.ROAD_WIDTH_METERS + 3.0) continue;
       if (x > 4 && x < 23 && z > 4 && z < 24) continue;
+      if (x < -3 && x > -11 && z > -5 && z < 10) continue;
 
       const scale = 0.8 + rand() * 0.7;
       const rotY = rand() * Math.PI * 2;
