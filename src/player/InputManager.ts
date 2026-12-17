@@ -1,16 +1,15 @@
 import { applyRadialDeadzone } from './playerMovementMath';
 
 export interface PlayerInputState {
-  /** Horizontal move [-1 (left) .. 1 (right)] */
   moveX: number;
-  /** Forward move [-1 (back) .. 1 (forward)] */
   moveY: number;
-  /** Magnitude [0..1] after deadzone */
   moveMagnitude: number;
   wantsSprint: boolean;
   isCrouching: boolean;
   forceWalk: boolean;
   jumpRequested: boolean;
+  interactRequested: boolean;
+  flashlightToggleRequested: boolean;
   lookDeltaX: number;
   lookDeltaY: number;
   zoomDelta: number;
@@ -23,6 +22,8 @@ export class InputManager {
   private touchSprintActive = false;
   private crouchToggled = false;
   private jumpQueued = false;
+  private interactQueued = false;
+  private flashlightToggleQueued = false;
 
   private pendingLookX = 0;
   private pendingLookY = 0;
@@ -102,6 +103,14 @@ export class InputManager {
     this.jumpQueued = true;
   }
 
+  public queueInteract(): void {
+    this.interactQueued = true;
+  }
+
+  public queueFlashlightToggle(): void {
+    this.flashlightToggleQueued = true;
+  }
+
   public addLookDelta(deltaX: number, deltaY: number): void {
     this.pendingLookX += deltaX;
     this.pendingLookY += deltaY;
@@ -137,12 +146,16 @@ export class InputManager {
       isCrouching: this.crouchToggled,
       forceWalk,
       jumpRequested: this.jumpQueued,
+      interactRequested: this.interactQueued,
+      flashlightToggleRequested: this.flashlightToggleQueued,
       lookDeltaX: this.pendingLookX,
       lookDeltaY: this.pendingLookY,
       zoomDelta: this.pendingZoom,
     };
 
     this.jumpQueued = false;
+    this.interactQueued = false;
+    this.flashlightToggleQueued = false;
     this.pendingLookX = 0;
     this.pendingLookY = 0;
     this.pendingZoom = 0;
@@ -155,6 +168,8 @@ export class InputManager {
     this.touchMoveX = 0;
     this.touchMoveY = 0;
     this.jumpQueued = false;
+    this.interactQueued = false;
+    this.flashlightToggleQueued = false;
     this.isMouseLooking = false;
     this.mousePointerId = null;
   }
@@ -167,6 +182,10 @@ export class InputManager {
       this.queueJump();
     } else if ((e.code === 'KeyC' || e.code === 'ControlLeft') && !e.repeat) {
       this.toggleCrouch();
+    } else if (e.code === 'KeyE' && !e.repeat) {
+      this.queueInteract();
+    } else if (e.code === 'KeyF' && !e.repeat) {
+      this.queueFlashlightToggle();
     }
 
     this.keysDown.add(e.code);
@@ -177,7 +196,6 @@ export class InputManager {
   }
 
   private handleCanvasPointerDown(e: PointerEvent): void {
-    // Touch camera rotation is owned exclusively by TouchControlsUI's look zone so joystick never conflicts
     if (e.pointerType !== 'mouse') return;
     if (e.button !== 0 && e.button !== 2) return;
 
