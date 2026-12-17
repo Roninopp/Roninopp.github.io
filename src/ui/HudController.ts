@@ -1,6 +1,12 @@
 import type { EventBus } from '../core/EventBus';
 import type { GraphicsQuality } from '../config/graphicsPresets';
-import type { DiagnosticsSnapshot, GameEventMap, UserSettings } from '../types/events';
+import type {
+  DiagnosticsSnapshot,
+  GameEventMap,
+  PlayerLocomotionState,
+  PlayerVitalsSnapshot,
+  UserSettings,
+} from '../types/events';
 import type { ISaveRepository } from './SaveRepository';
 
 function requireEl<T extends HTMLElement>(id: string): T {
@@ -8,6 +14,17 @@ function requireEl<T extends HTMLElement>(id: string): T {
   if (!el) throw new Error(`Missing required DOM element #${id}`);
   return el as T;
 }
+
+const STATE_LABELS: Record<PlayerLocomotionState, string> = {
+  idle: 'IDLE',
+  walk: 'WALK',
+  run: 'RUN',
+  sprint: 'SPRINT',
+  crouchIdle: 'CROUCH',
+  crouchWalk: 'CROUCH WALK',
+  jump: 'JUMP',
+  fall: 'AIR',
+};
 
 export class HudController {
   private readonly bus: EventBus<GameEventMap>;
@@ -24,7 +41,7 @@ export class HudController {
   private readonly errorDetails = requireEl<HTMLPreElement>('error-details');
 
   private readonly hudTop = requireEl<HTMLElement>('hud-top');
-  private readonly hudBottom = requireEl<HTMLElement>('hud-bottom');
+  private readonly vitalsPanel = requireEl<HTMLDivElement>('vitals-panel');
   private readonly diagPanel = requireEl<HTMLDivElement>('diag-panel');
 
   private readonly statFps = requireEl<HTMLElement>('stat-fps');
@@ -32,11 +49,19 @@ export class HudController {
   private readonly statTris = requireEl<HTMLElement>('stat-tris');
   private readonly statScale = requireEl<HTMLElement>('stat-scale');
   private readonly statHavok = requireEl<HTMLElement>('stat-havok');
+  private readonly statModel = requireEl<HTMLElement>('stat-model');
+
+  private readonly healthBarFill = requireEl<HTMLDivElement>('health-bar-fill');
+  private readonly healthValue = requireEl<HTMLSpanElement>('health-value');
+  private readonly staminaBarFill = requireEl<HTMLDivElement>('stamina-bar-fill');
+  private readonly staminaValue = requireEl<HTMLSpanElement>('stamina-value');
+  private readonly stanceBadge = requireEl<HTMLSpanElement>('stance-badge');
 
   private readonly settingsModal = requireEl<HTMLDivElement>('settings-modal');
   private readonly selectQuality = requireEl<HTMLSelectElement>('select-quality');
   private readonly toggleAdaptive = requireEl<HTMLInputElement>('toggle-adaptive');
   private readonly toggleDiagnostics = requireEl<HTMLInputElement>('toggle-diagnostics');
+  private readonly toggleTouchControls = requireEl<HTMLInputElement>('toggle-touch-controls');
 
   constructor(bus: EventBus<GameEventMap>, saveRepo: ISaveRepository, initialSettings: UserSettings) {
     this.bus = bus;
@@ -90,6 +115,10 @@ export class HudController {
     this.toggleDiagnostics.addEventListener('change', () => {
       this.updateSetting({ showDiagnostics: this.toggleDiagnostics.checked });
     });
+
+    this.toggleTouchControls.addEventListener('change', () => {
+      this.updateSetting({ showTouchControls: this.toggleTouchControls.checked });
+    });
   }
 
   private bindBusEvents(): void {
@@ -101,7 +130,7 @@ export class HudController {
     this.bus.on('loading:ready', () => {
       this.loadingOverlay.classList.remove('visible');
       this.hudTop.classList.remove('hidden');
-      this.hudBottom.classList.remove('hidden');
+      this.vitalsPanel.classList.remove('hidden');
       this.diagPanel.classList.toggle('hidden', !this.currentSettings.showDiagnostics);
     });
 
@@ -116,6 +145,14 @@ export class HudController {
     this.bus.on('diagnostics:update', (snapshot) => {
       this.renderDiagnostics(snapshot);
     });
+
+    this.bus.on('player:vitals', (vitals) => {
+      this.renderVitals(vitals);
+    });
+
+    this.bus.on('player:state', ({ state }) => {
+      this.stanceBadge.textContent = STATE_LABELS[state];
+    });
   }
 
   private updateSetting(patch: Partial<UserSettings>): void {
@@ -129,6 +166,7 @@ export class HudController {
     this.selectQuality.value = this.currentSettings.graphicsQuality;
     this.toggleAdaptive.checked = this.currentSettings.adaptiveResolution;
     this.toggleDiagnostics.checked = this.currentSettings.showDiagnostics;
+    this.toggleTouchControls.checked = this.currentSettings.showTouchControls;
     this.diagPanel.classList.toggle('hidden', !this.currentSettings.showDiagnostics);
   }
 
@@ -145,6 +183,19 @@ export class HudController {
     this.statScale.textContent = s.renderScaleLabel;
     this.statHavok.textContent = s.havokReady ? `OK (${s.activePhysicsBodies})` : 'FAIL';
     this.statHavok.className = s.havokReady ? 'ok' : 'warn';
+    this.statModel.textContent = s.characterAssetMode === 'glb' ? 'GLB' : 'TEST RIG';
+    this.statModel.className = s.characterAssetMode === 'glb' ? 'ok' : 'warn';
+  }
+
+  private renderVitals(v: PlayerVitalsSnapshot): void {
+    const hpPct = Math.max(0, Math.min(100, (v.health / v.maxHealth) * 100));
+    const stPct = Math.max(0, Math.min(100, (v.stamina / v.maxStamina) * 100));
+
+    this.healthBarFill.style.width = `${hpPct}%`;
+    this.healthValue.textContent = `${v.health}`;
+    this.staminaBarFill.style.width = `${stPct}%`;
+    this.staminaBarFill.classList.toggle('exhausted', v.exhausted);
+    this.staminaValue.textContent = `${v.stamina}`;
   }
 
   private async toggleFullscreen(): Promise<void> {
@@ -155,7 +206,7 @@ export class HudController {
         await document.exitFullscreen();
       }
     } catch {
-      // Some mobile browsers restrict fullscreen without gesture or in PWA mode
+      // Some mobile browsers restrict fullscreen without gesture
     }
   }
 }
