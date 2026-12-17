@@ -28,6 +28,7 @@ export class PlayerController {
   private readonly currentVelocity = new Vector3();
   private readonly desiredVelocity = new Vector3();
   private readonly feetPosition = new Vector3();
+  private readonly visualFeetPosition = new Vector3();
   private readonly spawnCenter: Vector3;
 
   private isGrounded = true;
@@ -65,7 +66,6 @@ export class PlayerController {
       scene,
     );
 
-    // Keep the bottom capsule hemisphere anchored at local -halfStanding so crouching never pops the feet
     const bottomSegmentY = -(halfStanding - radius);
     const standingTopSegmentY = halfStanding - radius;
     const crouchTopSegmentY = bottomSegmentY + Math.max(0.1, PLAYER_CONFIG.CROUCH_HEIGHT - radius * 2);
@@ -86,7 +86,7 @@ export class PlayerController {
 
     this.controller.shape = this.standingShape;
     this.syncFeetPosition();
-    this.avatar.setFeetPosition(this.feetPosition);
+    this.syncVisualPosition();
   }
 
   public update(dt: number, input: PlayerInputState, cameraYaw: number): void {
@@ -142,7 +142,6 @@ export class PlayerController {
     this.currentVelocity.x += (targetVx - this.currentVelocity.x) * blend;
     this.currentVelocity.z += (targetVz - this.currentVelocity.z) * blend;
 
-    // Jump check (requires stamina and not crouched under a low ceiling)
     if (this.jumpBufferTimer > 0 && this.coyoteTimer > 0) {
       const canStandIfNeeded = !this.isCrouching || this.hasStandingClearance();
       if (canStandIfNeeded && this.vitals.consumeJumpStamina()) {
@@ -170,7 +169,6 @@ export class PlayerController {
     this.controller.setVelocity(this.desiredVelocity);
     this.controller.integrate(safeDt, support, ZERO_VECTOR);
 
-    // Sync vertical velocity if we bumped a ceiling
     const postVel = this.controller.getVelocity();
     if (this.verticalVelocity > 0 && postVel.y < this.verticalVelocity - 1.0) {
       this.verticalVelocity = Math.max(0, postVel.y);
@@ -189,7 +187,7 @@ export class PlayerController {
     }
 
     this.currentState = this.resolveLocomotionState(horizSpeed, isSprinting, isWalking);
-    this.avatar.setFeetPosition(this.feetPosition);
+    this.syncVisualPosition();
     this.avatar.updateAnimation(safeDt, this.currentState, horizSpeed);
   }
 
@@ -223,7 +221,7 @@ export class PlayerController {
     this.verticalVelocity = 0;
     this.peakFallSpeed = 0;
     this.syncFeetPosition();
-    this.avatar.setFeetPosition(this.feetPosition);
+    this.syncVisualPosition();
   }
 
   private updateCrouchState(wantsCrouch: boolean): void {
@@ -266,6 +264,19 @@ export class PlayerController {
   private syncFeetPosition(): void {
     const center = this.controller.getPosition();
     this.feetPosition.set(center.x, center.y - PLAYER_CONFIG.STANDING_HEIGHT * 0.5, center.z);
+  }
+
+  /**
+   * Compensates for PhysicsCharacterController.keepDistance (default 0.05m) on the visual model
+   * only so boots rest flush on the ground without changing Havok capsule contact behavior.
+   */
+  private syncVisualPosition(): void {
+    this.visualFeetPosition.set(
+      this.feetPosition.x,
+      this.feetPosition.y - this.controller.keepDistance,
+      this.feetPosition.z,
+    );
+    this.avatar.setFeetPosition(this.visualFeetPosition);
   }
 
   private resolveLocomotionState(
