@@ -25,7 +25,7 @@ export const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsPreset> = {
     shadowsEnabled: true,
     shadowMapSize: 512,
     softShadows: false,
-    fogDensity: 0.0145,
+    fogDensity: 0.024,
     maxTreeInstances: 110,
     skyTextureWidth: 1024,
     antialias: false,
@@ -38,7 +38,7 @@ export const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsPreset> = {
     shadowsEnabled: true,
     shadowMapSize: 1024,
     softShadows: true,
-    fogDensity: 0.0125,
+    fogDensity: 0.022,
     maxTreeInstances: 180,
     skyTextureWidth: 1024,
     antialias: true,
@@ -51,17 +51,13 @@ export const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsPreset> = {
     shadowsEnabled: true,
     shadowMapSize: 2048,
     softShadows: true,
-    fogDensity: 0.011,
+    fogDensity: 0.019,
     maxTreeInstances: 260,
     skyTextureWidth: 2048,
     antialias: true,
   },
 };
 
-/**
- * Converts a graphics preset + devicePixelRatio + adaptive multiplier into
- * Babylon.js's hardwareScalingLevel (where canvasSize = clientSize / hardwareScalingLevel).
- */
 export function computeHardwareScalingLevel(
   devicePixelRatio: number,
   preset: GraphicsPreset,
@@ -74,10 +70,6 @@ export function computeHardwareScalingLevel(
   return Number((1 / effectivePixelRatio).toFixed(4));
 }
 
-/**
- * Computes a normalized downward directional moonlight vector matching the visible moon's azimuth
- * while keeping shadow elevation steep enough (~42 deg) for clean mobile shadow maps.
- */
 export function computeMoonlightDirection(
   moonDirX: number,
   moonDirY: number,
