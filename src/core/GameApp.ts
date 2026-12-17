@@ -89,14 +89,14 @@ export class GameApp {
 
       this.bus.emit('loading:progress', {
         percent: 65,
-        message: 'Building 150m × 150m starter sector…',
+        message: 'Building moonlit night atmosphere & 150m sector…',
       });
       this.worldManager = new WorldManager(this.scene);
       this.worldManager.build(preset);
 
       this.bus.emit('loading:progress', {
         percent: 82,
-        message: 'Loading third-person survivor & controls…',
+        message: 'Loading rigged 3D survivor & controls…',
       });
       this.inputManager = new InputManager(this.canvas);
       this.touchControls = new TouchControlsUI(this.inputManager, this.settings.showTouchControls);
@@ -163,6 +163,8 @@ export class GameApp {
     const rawDt = (now - this.lastFrameTime) / 1000;
     this.lastFrameTime = now;
     const dt = Math.min(Math.max(rawDt, 0.001), WORLD_CONFIG.MAX_DELTA_SECONDS);
+
+    this.worldManager?.update(dt);
 
     if (this.inputManager && this.playerController && this.cameraRig) {
       const inputState = this.inputManager.consumeFrameState();
