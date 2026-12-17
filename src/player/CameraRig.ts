@@ -6,7 +6,7 @@ import type { PhysicsManager } from '../core/PhysicsManager';
 
 /**
  * Third-person-only follow camera driven by isolated touch/mouse look deltas,
- * with over-the-shoulder aiming zoom, recoil kick, and Havok raycast wall collision avoidance.
+ * with 2X optical scope aiming zoom, recoil kick, and Havok raycast wall collision avoidance.
  */
 export class CameraRig {
   public readonly camera: FreeCamera;
@@ -58,7 +58,8 @@ export class CameraRig {
     lookDeltaY: number,
     zoomDelta: number,
   ): void {
-    const sensScale = this.isAiming ? 0.65 : 1.0;
+    // Finer thumb sensitivity while zoomed into the 2X pistol scope
+    const sensScale = this.isAiming ? 0.45 : 1.0;
     this.yaw += lookDeltaX * CAMERA_CONFIG.LOOK_SENSITIVITY * sensScale;
     this.pitch = Math.max(
       CAMERA_CONFIG.MIN_PITCH_RAD,
@@ -83,7 +84,7 @@ export class CameraRig {
       Vector3.LerpToRef(this.smoothedTarget, anchorPosition, followBlend, this.smoothedTarget);
     }
 
-    const aimBlend = 1 - Math.exp(-12 * dt);
+    const aimBlend = 1 - Math.exp(-14 * dt);
     const goalShoulder = this.isAiming
       ? CAMERA_CONFIG.AIM_SHOULDER_RIGHT_OFFSET
       : CAMERA_CONFIG.SHOULDER_RIGHT_OFFSET;
