@@ -1,0 +1,235 @@
+import { isMobileDevice } from '../config/platform';
+import type { InputManager } from '../player/InputManager';
+
+function requireEl<T extends HTMLElement>(id: string): T {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`Missing required DOM element #${id}`);
+  return el as T;
+}
+
+export class TouchControlsUI {
+  private readonly input: InputManager;
+  private readonly controlsRoot = requireEl<HTMLDivElement>('touch-controls');
+  private readonly joystickZone = requireEl<HTMLDivElement>('joystick-zone');
+  private readonly joystickBase = requireEl<HTMLDivElement>('joystick-base');
+  private readonly joystickKnob = requireEl<HTMLDivElement>('joystick-knob');
+  private readonly lookZone = requireEl<HTMLDivElement>('camera-look-zone');
+
+  private readonly btnJump = requireEl<HTMLButtonElement>('btn-touch-jump');
+  private readonly btnSprint = requireEl<HTMLButtonElement>('btn-touch-sprint');
+  private readonly btnCrouch = requireEl<HTMLButtonElement>('btn-touch-crouch');
+
+  private readonly rotateOverlay = requireEl<HTMLDivElement>('rotate-overlay');
+  private readonly btnLockLandscape = requireEl<HTMLButtonElement>('btn-lock-landscape');
+  private readonly btnContinuePortrait = requireEl<HTMLButtonElement>('btn-continue-portrait');
+
+  private joystickPointerId: number | null = null;
+  private joystickCenterX = 0;
+  private joystickCenterY = 0;
+  private readonly joystickMaxRadius = 46;
+
+  private readonly lookPointers = new Map<number, { x: number; y: number }>();
+  private lastPinchDistance: number | null = null;
+
+  private portraitDismissed = false;
+  private readonly onResizeBound: () => void;
+
+  constructor(input: InputManager, initiallyVisible: boolean) {
+    this.input = input;
+    this.setVisible(initiallyVisible);
+
+    this.bindJoystick();
+    this.bindLookZone();
+    this.bindActionButtons();
+    this.bindOrientationOverlay();
+
+    this.onResizeBound = () => this.updateOrientationPrompt();
+    window.addEventListener('resize', this.onResizeBound, { passive: true });
+    window.addEventListener('orientationchange', this.onResizeBound, { passive: true });
+    this.updateOrientationPrompt();
+  }
+
+  public setVisible(visible: boolean): void {
+    this.controlsRoot.classList.toggle('hidden', !visible);
+  }
+
+  public syncButtonStates(isCrouching: boolean, isSprintExhausted: boolean): void {
+    this.btnSprint.classList.toggle('active', this.input.getTouchSprint());
+    this.btnSprint.classList.toggle('exhausted', isSprintExhausted);
+    this.btnCrouch.classList.toggle('active', isCrouching);
+  }
+
+  private bindJoystick(): void {
+    this.joystickZone.addEventListener('pointerdown', (e) => {
+      if (this.joystickPointerId !== null) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      this.joystickPointerId = e.pointerId;
+      this.joystickZone.setPointerCapture(e.pointerId);
+
+      const rect = this.joystickBase.getBoundingClientRect();
+      this.joystickCenterX = rect.left + rect.width * 0.5;
+      this.joystickCenterY = rect.top + rect.height * 0.5;
+      this.updateJoystickFromPoint(e.clientX, e.clientY);
+    });
+
+    this.joystickZone.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== this.joystickPointerId) return;
+      e.preventDefault();
+      this.updateJoystickFromPoint(e.clientX, e.clientY);
+    });
+
+    const releaseJoystick = (e: PointerEvent): void => {
+      if (e.pointerId !== this.joystickPointerId) return;
+      this.joystickPointerId = null;
+      this.joystickKnob.style.transform = 'translate(-50%, -50%)';
+      this.input.setTouchMove(0, 0);
+    };
+
+    this.joystickZone.addEventListener('pointerup', releaseJoystick);
+    this.joystickZone.addEventListener('pointercancel', releaseJoystick);
+  }
+
+  private updateJoystickFromPoint(clientX: number, clientY: number): void {
+    const dx = clientX - this.joystickCenterX;
+    const dy = clientY - this.joystickCenterY;
+    const dist = Math.hypot(dx, dy);
+    const clamped = Math.min(dist, this.joystickMaxRadius);
+    const angle = Math.atan2(dy, dx);
+
+    const offsetX = Math.cos(angle) * clamped;
+    const offsetY = Math.sin(angle) * clamped;
+    this.joystickKnob.style.transform = `translate(calc(-50% + ${offsetX}px), calc(-50% + ${offsetY}px))`;
+
+    // Screen Y points down; forward movement is positive Y
+    const normX = offsetX / this.joystickMaxRadius;
+    const normY = -offsetY / this.joystickMaxRadius;
+    this.input.setTouchMove(normX, normY);
+  }
+
+  private bindLookZone(): void {
+    this.lookZone.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      this.lookPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      this.lookZone.setPointerCapture(e.pointerId);
+
+      if (this.lookPointers.size === 2) {
+        this.lastPinchDistance = this.computePinchDistance();
+      }
+    });
+
+    this.lookZone.addEventListener('pointermove', (e) => {
+      if (!this.lookPointers.has(e.pointerId)) return;
+      e.preventDefault();
+
+      const prev = this.lookPointers.get(e.pointerId);
+      if (!prev) return;
+
+      const dx = e.clientX - prev.x;
+      const dy = e.clientY - prev.y;
+      prev.x = e.clientX;
+      prev.y = e.clientY;
+
+      if (this.lookPointers.size === 1) {
+        this.input.addLookDelta(dx, dy);
+      } else if (this.lookPointers.size === 2) {
+        const dist = this.computePinchDistance();
+        if (this.lastPinchDistance !== null && dist !== null) {
+          // Spreading fingers zooms in (negative distance delta), pinching zooms out
+          this.input.addZoomDelta((this.lastPinchDistance - dist) * 0.018);
+        }
+        this.lastPinchDistance = dist;
+      }
+    });
+
+    const releaseLook = (e: PointerEvent): void => {
+      if (!this.lookPointers.has(e.pointerId)) return;
+      this.lookPointers.delete(e.pointerId);
+      if (this.lookPointers.size < 2) {
+        this.lastPinchDistance = null;
+      }
+    };
+
+    this.lookZone.addEventListener('pointerup', releaseLook);
+    this.lookZone.addEventListener('pointercancel', releaseLook);
+  }
+
+  private computePinchDistance(): number | null {
+    const pts = Array.from(this.lookPointers.values());
+    if (pts.length < 2) return null;
+    return Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+  }
+
+  private bindActionButtons(): void {
+    this.btnJump.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.input.queueJump();
+    });
+
+    this.btnSprint.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const next = !this.input.getTouchSprint();
+      this.input.setTouchSprint(next);
+      this.btnSprint.classList.toggle('active', next);
+    });
+
+    this.btnCrouch.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const crouching = this.input.toggleCrouch();
+      this.btnCrouch.classList.toggle('active', crouching);
+    });
+  }
+
+  private bindOrientationOverlay(): void {
+    this.btnLockLandscape.addEventListener('click', () => {
+      void this.requestLandscapeFullscreen();
+    });
+
+    this.btnContinuePortrait.addEventListener('click', () => {
+      this.portraitDismissed = true;
+      this.rotateOverlay.classList.remove('visible');
+    });
+  }
+
+  private async requestLandscapeFullscreen(): Promise<void> {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      }
+      const orientation = screen.orientation as ScreenOrientation & {
+        lock?: (mode: 'landscape' | 'portrait') => Promise<void>;
+      };
+      if (typeof orientation?.lock === 'function') {
+        await orientation.lock('landscape');
+      }
+    } catch {
+      // Fallback: user can rotate device physically if browser denies orientation lock
+    } finally {
+      this.updateOrientationPrompt();
+    }
+  }
+
+  private updateOrientationPrompt(): void {
+    const isPortrait = window.innerHeight > window.innerWidth;
+    if (!isPortrait) {
+      this.portraitDismissed = false;
+      this.rotateOverlay.classList.remove('visible');
+      return;
+    }
+
+    const shouldPrompt = isMobileDevice() && !this.portraitDismissed;
+    this.rotateOverlay.classList.toggle('visible', shouldPrompt);
+  }
+
+  public dispose(): void {
+    window.removeEventListener('resize', this.onResizeBound);
+    window.removeEventListener('orientationchange', this.onResizeBound);
+  }
+}
