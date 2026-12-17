@@ -7,12 +7,14 @@ import { PointLight } from '@babylonjs/core/Lights/pointLight';
 import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import { Material } from '@babylonjs/core/Materials/material';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
 import { Constants } from '@babylonjs/core/Engines/constants';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import type { Observer } from '@babylonjs/core/Misc/observable';
 import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
 import { NIGHT_ATMOSPHERE_CONFIG } from '../config/gameConstants';
 import { computeMoonlightDirection, type GraphicsPreset } from '../config/graphicsPresets';
@@ -30,9 +32,12 @@ export class NightAtmosphereSystem {
   private moonMesh: Mesh | null = null;
   private moonHalo: Mesh | null = null;
   private moonLight!: DirectionalLight;
+  private playerRimLight: DirectionalLight | null = null;
   private shadowGenerator: ShadowGenerator | null = null;
   private readonly shadowCasters: AbstractMesh[] = [];
   private readonly flickerLamps: FlickerLamp[] = [];
+  private pendingRefreezeMaterials: Material[] = [];
+  private pendingRefreezeObserver: Observer<Scene> | null = null;
   private elapsedSeconds = 0;
 
   constructor(scene: Scene) {
@@ -65,10 +70,33 @@ export class NightAtmosphereSystem {
     this.shadowGenerator?.removeShadowCaster(mesh, false);
   }
 
+  /**
+   * Configures a cool lunar rim light restricted strictly to the player character meshes
+   * so world geometry pays zero additional fragment lighting cost.
+   */
+  public setPlayerRimTargets(meshes: AbstractMesh[]): void {
+    if (meshes.length === 0) {
+      if (this.playerRimLight) {
+        this.playerRimLight.setEnabled(false);
+      }
+      return;
+    }
+
+    if (!this.playerRimLight) {
+      const rimDir = new Vector3(-0.35, -0.28, -0.9).normalize();
+      this.playerRimLight = new DirectionalLight('playerRimLight', rimDir, this.scene);
+      this.playerRimLight.diffuse = new Color3(0.72, 0.85, 1.0);
+      this.playerRimLight.specular = new Color3(0.82, 0.92, 1.0);
+      this.playerRimLight.intensity = 0.85;
+    }
+
+    this.playerRimLight.includedOnlyMeshes = [...meshes];
+    this.playerRimLight.setEnabled(true);
+  }
+
   public update(dt: number): void {
     this.elapsedSeconds += dt;
     for (const lamp of this.flickerLamps) {
-      // Subtle atmospheric horror filament sway (never jarring or strobing)
       const wave =
         Math.sin(this.elapsedSeconds * 4.7 + lamp.phaseOffset) * 0.05 +
         Math.sin(this.elapsedSeconds * 11.3 + lamp.phaseOffset * 2.1) * 0.03;
@@ -77,7 +105,6 @@ export class NightAtmosphereSystem {
   }
 
   private configureToneMappingAndFog(preset: GraphicsPreset): void {
-    // Cool moonlit night mist: readable at normal ~50% phone brightness while keeping horror depth
     const fogColor = new Color3(0.085, 0.118, 0.172);
     this.scene.clearColor = new Color4(fogColor.r, fogColor.g, fogColor.b, 1.0);
     this.scene.ambientColor = new Color3(0.11, 0.145, 0.2);
@@ -86,7 +113,6 @@ export class NightAtmosphereSystem {
     this.scene.fogColor = fogColor;
     this.scene.fogDensity = preset.fogDensity;
 
-    // Calibrated for Android OLED/AMOLED screens so darks stay atmospheric without crushing to black
     const img = this.scene.imageProcessingConfiguration;
     img.toneMappingEnabled = true;
     img.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
@@ -110,7 +136,6 @@ export class NightAtmosphereSystem {
 
     const ctx = skyTex.getContext();
 
-    // Vertical sky gradient: deep indigo zenith -> cold navy mid-sky -> moonlit silver-blue horizon mist
     const grad = ctx.createLinearGradient(0, 0, 0, textureHeight);
     grad.addColorStop(0.0, '#040813');
     grad.addColorStop(0.28, '#091326');
@@ -121,7 +146,6 @@ export class NightAtmosphereSystem {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, textureWidth, textureHeight);
 
-    // Subtle Milky Way / high-altitude misty cloud bands
     let seed = 90210;
     const rand = (): number => {
       seed = (seed * 16807) % 2147483647;
@@ -148,7 +172,6 @@ export class NightAtmosphereSystem {
       ctx.restore();
     }
 
-    // Crisp multi-magnitude starfield concentrated in the upper hemisphere (above horizon y = 0.49)
     const starCount = textureWidth >= 2048 ? 1400 : 900;
     for (let i = 0; i < starCount; i++) {
       const x = rand() * textureWidth;
@@ -204,7 +227,6 @@ export class NightAtmosphereSystem {
     const moonDist = NIGHT_ATMOSPHERE_CONFIG.MOON_DISTANCE;
     const moonPos = moonDir.scale(moonDist);
 
-    // Procedural lunar surface texture with dark basalt maria and highland craters
     const moonTex = new DynamicTexture('fullMoonTex', { width: 512, height: 512 }, this.scene, false);
     const ctx = moonTex.getContext();
     const cx = 256;
@@ -213,7 +235,6 @@ export class NightAtmosphereSystem {
 
     ctx.clearRect(0, 0, 512, 512);
 
-    // Base glowing silver-ivory lunar disc with subtle limb darkening
     const baseGrad = ctx.createRadialGradient(cx - 32, cy - 28, 30, cx, cy, r);
     baseGrad.addColorStop(0.0, '#fbfdff');
     baseGrad.addColorStop(0.68, '#e4ecf7');
@@ -225,7 +246,6 @@ export class NightAtmosphereSystem {
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fill();
 
-    // Clip lunar maria & craters cleanly inside the disc
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, r - 6, 0, Math.PI * 2);
@@ -254,7 +274,6 @@ export class NightAtmosphereSystem {
       ctx.restore();
     }
 
-    // Small highland craters for crisp detail at large screen scale
     let seed = 4242;
     const rand = (): number => {
       seed = (seed * 16807) % 2147483647;
@@ -298,7 +317,6 @@ export class NightAtmosphereSystem {
     moonDisc.material = moonMat;
     this.moonMesh = moonDisc;
 
-    // Additive lunar atmospheric glow halo (zero fullscreen bloom cost on mobile)
     const haloTex = new DynamicTexture('moonHaloTex', { width: 256, height: 256 }, this.scene, false);
     const hCtx = haloTex.getContext();
     const hGrad = hCtx.createRadialGradient(128, 128, 12, 128, 128, 126);
@@ -336,7 +354,6 @@ export class NightAtmosphereSystem {
   }
 
   private createMoonAndAmbientLighting(preset: GraphicsPreset): void {
-    // Lifted cool sky + blue-slate ground bounce so shadows stay eerie without turning pitch-black
     const ambientSky = new HemisphericLight('nightSkyLight', new Vector3(0, 1, 0), this.scene);
     ambientSky.intensity = 0.72;
     ambientSky.diffuse = new Color3(0.46, 0.6, 0.82);
@@ -354,40 +371,68 @@ export class NightAtmosphereSystem {
     this.moonLight.intensity = 2.15;
     this.moonLight.diffuse = new Color3(0.76, 0.86, 1.0);
     this.moonLight.specular = new Color3(0.65, 0.78, 0.96);
-    this.moonLight.shadowMinZ = 4;
-    this.moonLight.shadowMaxZ = 135;
+    // Tightened depth range improves shadow precision on mobile 1024px shadow maps
+    this.moonLight.shadowMinZ = 8;
+    this.moonLight.shadowMaxZ = 95;
 
     this.rebuildShadowGenerator(preset);
   }
 
   private rebuildShadowGenerator(preset: GraphicsPreset): void {
+    // Unfreeze frozen shadow-receiving materials so they recompile shadow defines & bind the new map
+    for (const mat of this.scene.materials) {
+      if (mat.isFrozen) {
+        if (!this.pendingRefreezeMaterials.includes(mat)) {
+          this.pendingRefreezeMaterials.push(mat);
+        }
+        mat.unfreeze();
+      }
+    }
+
     if (this.shadowGenerator) {
       this.shadowGenerator.dispose();
       this.shadowGenerator = null;
     }
 
-    if (!preset.shadowsEnabled) return;
+    if (preset.shadowsEnabled) {
+      this.shadowGenerator = new ShadowGenerator(preset.shadowMapSize, this.moonLight);
+      // Tuned tightly to prevent foot-shadow detachment (peter-panning) without shadow acne
+      this.shadowGenerator.bias = 0.00035;
+      this.shadowGenerator.normalBias = 0.008;
+      this.shadowGenerator.setDarkness(0.32);
 
-    this.shadowGenerator = new ShadowGenerator(preset.shadowMapSize, this.moonLight);
-    this.shadowGenerator.bias = 0.0007;
-    this.shadowGenerator.normalBias = 0.018;
-    // Keep shadows rich blue-black instead of 100% opaque pitch black on mobile screens
-    this.shadowGenerator.setDarkness(0.32);
+      if (preset.softShadows) {
+        this.shadowGenerator.usePercentageCloserFiltering = true;
+        this.shadowGenerator.filteringQuality = ShadowGenerator.QUALITY_LOW;
+      }
 
-    if (preset.softShadows) {
-      this.shadowGenerator.usePercentageCloserFiltering = true;
-      this.shadowGenerator.filteringQuality = ShadowGenerator.QUALITY_LOW;
+      for (const caster of this.shadowCasters) {
+        this.shadowGenerator.addShadowCaster(caster, false);
+      }
     }
 
-    for (const caster of this.shadowCasters) {
-      this.shadowGenerator.addShadowCaster(caster, false);
+    for (const mat of this.scene.materials) {
+      mat.markAsDirty(Material.LightDirtyFlag);
+    }
+
+    if (this.pendingRefreezeMaterials.length > 0) {
+      if (this.pendingRefreezeObserver) {
+        this.scene.onAfterRenderObservable.remove(this.pendingRefreezeObserver);
+        this.pendingRefreezeObserver = null;
+      }
+
+      this.pendingRefreezeObserver = this.scene.onAfterRenderObservable.addOnce(() => {
+        for (const mat of this.pendingRefreezeMaterials) {
+          if (this.scene.materials.includes(mat) && !mat.isFrozen) {
+            mat.freeze();
+          }
+        }
+        this.pendingRefreezeMaterials = [];
+        this.pendingRefreezeObserver = null;
+      });
     }
   }
 
-  /**
-   * Adds two low-cost non-shadow-casting warm amber focal lanterns (roadside lamp near spawn/road
-   * and porch lantern on the abandoned house footprint) for warm-vs-cool horror contrast.
-   */
   private createGameplayAccentLanterns(): void {
     const poleMat = new PBRMaterial('rustedLampPoleMat', this.scene);
     poleMat.albedoColor = new Color3(0.22, 0.2, 0.19);
@@ -442,14 +487,18 @@ export class NightAtmosphereSystem {
       this.flickerLamps.push({ light: pointLight, baseIntensity: intensity, phaseOffset });
     };
 
-    // 1. Roadside abandoned streetlamp illuminating the starter road & crouch/jump area
     createLamp('roadsideLamp', new Vector3(-4.6, 0, 2.2), 3.7, 3.2, 20, 0.4);
-
-    // 2. Dim warm porch lantern guiding the player's eye toward the Phase 3 abandoned house
     createLamp('housePorchLantern', new Vector3(7.7, 0, 11.2), 2.8, 2.8, 18, 2.1);
   }
 
   public dispose(): void {
+    if (this.pendingRefreezeObserver) {
+      this.scene.onAfterRenderObservable.remove(this.pendingRefreezeObserver);
+      this.pendingRefreezeObserver = null;
+    }
+    this.pendingRefreezeMaterials = [];
+    this.playerRimLight?.dispose();
+    this.playerRimLight = null;
     this.shadowGenerator?.dispose();
     this.skyDome?.dispose();
     this.skyTexture?.dispose();
