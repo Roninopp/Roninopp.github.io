@@ -1,28 +1,24 @@
 import { Scene } from '@babylonjs/core/scene';
-import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
-import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
-import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
-import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { PhysicsAggregate } from '@babylonjs/core/Physics/v2/physicsAggregate';
 import { PhysicsShapeType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugin';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
-import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import { WORLD_CONFIG } from '../config/gameConstants';
 import type { GraphicsPreset } from '../config/graphicsPresets';
+import { NightAtmosphereSystem } from './NightAtmosphereSystem';
 
 const MAX_TEST_CRATES = 12;
 
 export class WorldManager {
   private readonly scene: Scene;
-  private moonLight!: DirectionalLight;
-  private shadowGenerator: ShadowGenerator | null = null;
-  private readonly shadowCasters: AbstractMesh[] = [];
+  private readonly atmosphere: NightAtmosphereSystem;
   private readonly testCrates: Array<{ mesh: Mesh; aggregate: PhysicsAggregate }> = [];
   private trunkMesh: Mesh | null = null;
   private canopyMesh: Mesh | null = null;
@@ -30,26 +26,29 @@ export class WorldManager {
 
   constructor(scene: Scene) {
     this.scene = scene;
+    this.atmosphere = new NightAtmosphereSystem(scene);
   }
 
   public build(preset: GraphicsPreset): void {
-    this.configureAtmosphere(preset);
-    this.createLighting(preset);
+    this.atmosphere.build(preset);
     this.createGroundAndRoad();
     this.createGreyboxLandmarks();
     this.createInstancedForest(preset.maxTreeInstances);
     this.spawnPhysicsTestCrate();
   }
 
+  public update(dt: number): void {
+    this.atmosphere.update(dt);
+  }
+
   public applyGraphicsPreset(preset: GraphicsPreset): void {
-    this.scene.fogDensity = preset.fogDensity;
-    this.rebuildShadowGenerator(preset);
+    this.atmosphere.applyGraphicsPreset(preset);
     this.rebuildForestCount(preset.maxTreeInstances);
   }
 
   public registerShadowCasters(meshes: AbstractMesh[]): void {
     for (const mesh of meshes) {
-      this.addShadowCaster(mesh);
+      this.atmosphere.addShadowCaster(mesh);
     }
   }
 
@@ -57,7 +56,7 @@ export class WorldManager {
     if (this.testCrates.length >= MAX_TEST_CRATES) {
       const oldest = this.testCrates.shift();
       if (oldest) {
-        this.removeShadowCaster(oldest.mesh);
+        this.atmosphere.removeShadowCaster(oldest.mesh);
         oldest.aggregate.dispose();
         oldest.mesh.dispose();
       }
@@ -82,7 +81,7 @@ export class WorldManager {
       this.scene,
     );
 
-    this.addShadowCaster(crate);
+    this.atmosphere.addShadowCaster(crate);
     this.testCrates.push({ mesh: crate, aggregate });
   }
 
@@ -90,72 +89,15 @@ export class WorldManager {
     return this.testCrates.length;
   }
 
-  private configureAtmosphere(preset: GraphicsPreset): void {
-    const nightColor = new Color3(0.03, 0.045, 0.065);
-    this.scene.clearColor = new Color4(nightColor.r, nightColor.g, nightColor.b, 1.0);
-    this.scene.ambientColor = new Color3(0.05, 0.065, 0.085);
-
-    this.scene.fogMode = Scene.FOGMODE_EXP2;
-    this.scene.fogColor = nightColor;
-    this.scene.fogDensity = preset.fogDensity;
-
-    const img = this.scene.imageProcessingConfiguration;
-    img.toneMappingEnabled = true;
-    img.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
-    img.exposure = 0.95;
-    img.contrast = 1.25;
-    img.vignetteEnabled = true;
-    img.vignetteWeight = 2.4;
-    img.vignetteColor = new Color4(0, 0, 0, 1);
-  }
-
-  private createLighting(preset: GraphicsPreset): void {
-    const ambientSky = new HemisphericLight('nightSkyLight', new Vector3(0, 1, 0), this.scene);
-    ambientSky.intensity = 0.34;
-    ambientSky.diffuse = new Color3(0.36, 0.46, 0.6);
-    ambientSky.groundColor = new Color3(0.07, 0.08, 0.09);
-
-    this.moonLight = new DirectionalLight(
-      'moonDirectionalLight',
-      new Vector3(-0.45, -1.0, -0.35).normalize(),
-      this.scene,
-    );
-    this.moonLight.position = new Vector3(24, 42, 18);
-    this.moonLight.intensity = 1.45;
-    this.moonLight.diffuse = new Color3(0.6, 0.72, 0.9);
-    this.moonLight.specular = new Color3(0.4, 0.48, 0.6);
-
-    this.rebuildShadowGenerator(preset);
-  }
-
-  private rebuildShadowGenerator(preset: GraphicsPreset): void {
-    if (this.shadowGenerator) {
-      this.shadowGenerator.dispose();
-      this.shadowGenerator = null;
-    }
-
-    if (!preset.shadowsEnabled) return;
-
-    this.shadowGenerator = new ShadowGenerator(preset.shadowMapSize, this.moonLight);
-    this.shadowGenerator.bias = 0.0008;
-    this.shadowGenerator.normalBias = 0.02;
-
-    if (preset.softShadows) {
-      this.shadowGenerator.usePercentageCloserFiltering = true;
-      this.shadowGenerator.filteringQuality = ShadowGenerator.QUALITY_LOW;
-    }
-
-    for (const caster of this.shadowCasters) {
-      this.shadowGenerator.addShadowCaster(caster, false);
-    }
-  }
-
   private createGroundAndRoad(): void {
     const size = WORLD_CONFIG.SIZE_METERS;
 
-    const groundMat = new PBRMaterial('groundGreyboxMat', this.scene);
-    groundMat.albedoColor = new Color3(0.11, 0.13, 0.1);
-    groundMat.roughness = 0.94;
+    // Procedural tileable forest earth texture (temporary until Phase 3 Poly Haven CC0 PBR packs)
+    const groundTex = this.createWeatheredGroundTexture();
+    const groundMat = new PBRMaterial('groundNightPbrMat', this.scene);
+    groundMat.albedoTexture = groundTex;
+    groundMat.albedoColor = new Color3(0.75, 0.82, 0.74);
+    groundMat.roughness = 0.92;
     groundMat.metallic = 0.0;
     groundMat.freeze();
 
@@ -175,10 +117,13 @@ export class WorldManager {
       this.scene,
     );
 
-    const roadMat = new PBRMaterial('roadGreyboxMat', this.scene);
-    roadMat.albedoColor = new Color3(0.14, 0.145, 0.155);
-    roadMat.roughness = 0.86;
-    roadMat.metallic = 0.05;
+    // Cracked damp night asphalt road with faded center stripes (catches subtle moonlight sheen)
+    const roadTex = this.createAsphaltRoadTexture();
+    const roadMat = new PBRMaterial('roadNightPbrMat', this.scene);
+    roadMat.albedoTexture = roadTex;
+    roadMat.albedoColor = new Color3(0.82, 0.85, 0.9);
+    roadMat.roughness = 0.74;
+    roadMat.metallic = 0.06;
     roadMat.freeze();
 
     const road = MeshBuilder.CreateGround(
@@ -192,15 +137,83 @@ export class WorldManager {
     road.freezeWorldMatrix();
 
     this.crateMaterial = new PBRMaterial('havokTestCrateMat', this.scene);
-    this.crateMaterial.albedoColor = new Color3(0.45, 0.31, 0.2);
-    this.crateMaterial.roughness = 0.82;
+    this.crateMaterial.albedoColor = new Color3(0.56, 0.39, 0.25);
+    this.crateMaterial.roughness = 0.8;
     this.crateMaterial.metallic = 0.05;
+  }
+
+  private createWeatheredGroundTexture(): DynamicTexture {
+    const tex = new DynamicTexture('weatheredGroundTex', { width: 256, height: 256 }, this.scene, true);
+    const ctx = tex.getContext();
+    ctx.fillStyle = '#252d24';
+    ctx.fillRect(0, 0, 256, 256);
+
+    let seed = 7711;
+    const rand = (): number => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+
+    for (let i = 0; i < 420; i++) {
+      const x = rand() * 256;
+      const y = rand() * 256;
+      const r = 2 + rand() * 9;
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(54, 68, 50, 0.28)' : 'rgba(22, 26, 20, 0.32)';
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    tex.wrapU = Texture.WRAP_ADDRESSMODE;
+    tex.wrapV = Texture.WRAP_ADDRESSMODE;
+    tex.uScale = 24;
+    tex.vScale = 24;
+    tex.update(true);
+    return tex;
+  }
+
+  private createAsphaltRoadTexture(): DynamicTexture {
+    const tex = new DynamicTexture('nightAsphaltTex', { width: 256, height: 512 }, this.scene, true);
+    const ctx = tex.getContext();
+    ctx.fillStyle = '#2a2e35';
+    ctx.fillRect(0, 0, 256, 512);
+
+    // Worn road shoulder edges
+    ctx.fillStyle = 'rgba(34, 42, 32, 0.55)';
+    ctx.fillRect(0, 0, 14, 512);
+    ctx.fillRect(242, 0, 14, 512);
+
+    let seed = 5150;
+    const rand = (): number => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+
+    for (let i = 0; i < 550; i++) {
+      const x = rand() * 256;
+      const y = rand() * 512;
+      const s = 1 + rand() * 3;
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(80, 88, 102, 0.22)' : 'rgba(18, 20, 24, 0.28)';
+      ctx.fillRect(x, y, s, s);
+    }
+
+    // Faded center dashed road divider line
+    ctx.fillStyle = 'rgba(196, 174, 112, 0.52)';
+    ctx.fillRect(124, 48, 8, 148);
+    ctx.fillRect(124, 304, 8, 148);
+
+    tex.wrapU = Texture.WRAP_ADDRESSMODE;
+    tex.wrapV = Texture.WRAP_ADDRESSMODE;
+    tex.uScale = 1;
+    tex.vScale = 16;
+    tex.update(true);
+    return tex;
   }
 
   private createGreyboxLandmarks(): void {
     const houseMat = new PBRMaterial('houseFootprintMat', this.scene);
-    houseMat.albedoColor = new Color3(0.18, 0.16, 0.15);
-    houseMat.roughness = 0.92;
+    houseMat.albedoColor = new Color3(0.32, 0.29, 0.27);
+    houseMat.roughness = 0.9;
     houseMat.metallic = 0.0;
     houseMat.freeze();
 
@@ -213,14 +226,13 @@ export class WorldManager {
     houseShell.material = houseMat;
     houseShell.receiveShadows = true;
     houseShell.freezeWorldMatrix();
-    this.addShadowCaster(houseShell);
+    this.atmosphere.addShadowCaster(houseShell);
 
     new PhysicsAggregate(houseShell, PhysicsShapeType.BOX, { mass: 0, friction: 0.8 }, this.scene);
 
-    // Phase 2 crouch-clearance & jump-step greybox test rig beside the road
     const concreteMat = new PBRMaterial('testStructureMat', this.scene);
-    concreteMat.albedoColor = new Color3(0.24, 0.24, 0.25);
-    concreteMat.roughness = 0.88;
+    concreteMat.albedoColor = new Color3(0.38, 0.4, 0.43);
+    concreteMat.roughness = 0.86;
     concreteMat.metallic = 0.04;
     concreteMat.freeze();
 
@@ -234,29 +246,26 @@ export class WorldManager {
       box.material = concreteMat;
       box.receiveShadows = true;
       box.freezeWorldMatrix();
-      this.addShadowCaster(box);
+      this.atmosphere.addShadowCaster(box);
       new PhysicsAggregate(box, PhysicsShapeType.BOX, { mass: 0, friction: 0.8 }, this.scene);
     };
 
-    // Low concrete archway (1.35m underside clearance: walk blocked, crouch passes cleanly)
     createStaticBox('crouchArchPillarL', { width: 0.6, height: 2.2, depth: 0.8 }, new Vector3(-7.6, 1.1, 6));
     createStaticBox('crouchArchPillarR', { width: 0.6, height: 2.2, depth: 0.8 }, new Vector3(-4.4, 1.1, 6));
     createStaticBox('crouchArchBeam', { width: 3.8, height: 0.65, depth: 1.2 }, new Vector3(-6.0, 1.68, 6));
-
-    // Low step block to test jumping onto ledges
     createStaticBox('jumpTestLedge', { width: 2.4, height: 0.75, depth: 2.4 }, new Vector3(-6.0, 0.375, -1.5));
   }
 
   private createInstancedForest(treeCount: number): void {
     const trunkMat = new PBRMaterial('greyboxTrunkMat', this.scene);
-    trunkMat.albedoColor = new Color3(0.15, 0.11, 0.08);
-    trunkMat.roughness = 0.95;
+    trunkMat.albedoColor = new Color3(0.26, 0.2, 0.15);
+    trunkMat.roughness = 0.94;
     trunkMat.metallic = 0.0;
     trunkMat.freeze();
 
     const canopyMat = new PBRMaterial('greyboxCanopyMat', this.scene);
-    canopyMat.albedoColor = new Color3(0.06, 0.12, 0.08);
-    canopyMat.roughness = 0.9;
+    canopyMat.albedoColor = new Color3(0.11, 0.2, 0.14);
+    canopyMat.roughness = 0.88;
     canopyMat.metallic = 0.0;
     canopyMat.freeze();
 
@@ -333,23 +342,12 @@ export class WorldManager {
     );
   }
 
-  private addShadowCaster(mesh: AbstractMesh): void {
-    this.shadowCasters.push(mesh);
-    this.shadowGenerator?.addShadowCaster(mesh, false);
-  }
-
-  private removeShadowCaster(mesh: AbstractMesh): void {
-    const idx = this.shadowCasters.indexOf(mesh);
-    if (idx !== -1) this.shadowCasters.splice(idx, 1);
-    this.shadowGenerator?.removeShadowCaster(mesh, false);
-  }
-
   public dispose(): void {
     for (const item of this.testCrates) {
       item.aggregate.dispose();
       item.mesh.dispose();
     }
     this.testCrates.length = 0;
-    this.shadowGenerator?.dispose();
+    this.atmosphere.dispose();
   }
 }
