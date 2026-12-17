@@ -18,19 +18,27 @@ import type { Observer } from '@babylonjs/core/Misc/observable';
 import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
 import { NIGHT_ATMOSPHERE_CONFIG } from '../config/gameConstants';
 import { computeMoonlightDirection, type GraphicsPreset } from '../config/graphicsPresets';
+import { selectNearestLamps } from './weatherMath';
 
-interface FlickerLamp {
-  light: PointLight;
+interface LampFixture {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
   baseIntensity: number;
+  range: number;
   phaseOffset: number;
 }
 
+const LAMP_LIGHT_POOL_SIZE = 2;
 const EXTERIOR_FOG_COLOR = new Color3(0.085, 0.118, 0.172);
 const INTERIOR_FOG_COLOR = new Color3(0.02, 0.026, 0.036);
+const LIGHTNING_FOG_COLOR = new Color3(0.32, 0.42, 0.58);
 
 export class NightAtmosphereSystem {
   private readonly scene: Scene;
   private skyDome: Mesh | null = null;
+  private skyMat: StandardMaterial | null = null;
   private skyTexture: DynamicTexture | null = null;
   private moonMesh: Mesh | null = null;
   private moonHalo: Mesh | null = null;
@@ -39,7 +47,13 @@ export class NightAtmosphereSystem {
   private playerRimLight: DirectionalLight | null = null;
   private shadowGenerator: ShadowGenerator | null = null;
   private readonly shadowCasters: AbstractMesh[] = [];
-  private readonly flickerLamps: FlickerLamp[] = [];
+
+  // Reusable PointLight pool keeps world materials strictly within their 5-light budget
+  private readonly lampLightPool: PointLight[] = [];
+  private readonly lampFixtures: LampFixture[] = [];
+  private lampPoleMat: PBRMaterial | null = null;
+  private lampBulbMat: StandardMaterial | null = null;
+
   private pendingRefreezeMaterials: Material[] = [];
   private pendingRefreezeObserver: Observer<Scene> | null = null;
 
@@ -47,6 +61,7 @@ export class NightAtmosphereSystem {
   private interiorBlend = 0;
   private lightningFlash = 0;
   private elapsedSeconds = 0;
+  private readonly scratchFogColor = new Color3();
 
   constructor(scene: Scene) {
     this.scene = scene;
@@ -58,6 +73,7 @@ export class NightAtmosphereSystem {
     this.createNightSkyDome(preset.skyTextureWidth);
     this.createFullMoonAndHalo();
     this.createMoonAndAmbientLighting(preset);
+    this.createLampLightPool();
     this.createGameplayAccentLanterns();
   }
 
@@ -80,6 +96,10 @@ export class NightAtmosphereSystem {
     this.shadowGenerator?.removeShadowCaster(mesh, false);
   }
 
+  /**
+   * Configures a cool lunar rim light restricted strictly to the player character meshes
+   * so world geometry pays zero additional fragment lighting cost.
+   */
   public setPlayerRimTargets(meshes: AbstractMesh[]): void {
     if (meshes.length === 0) {
       if (this.playerRimLight) {
@@ -98,6 +118,53 @@ export class NightAtmosphereSystem {
 
     this.playerRimLight.includedOnlyMeshes = [...meshes];
     this.playerRimLight.setEnabled(true);
+  }
+
+  /**
+   * Registers a physical lamp fixture whose light is served dynamically from the fixed
+   * 2-PointLight pool based on proximity to the player.
+   */
+  public addLampFixture(
+    id: string,
+    basePos: Vector3,
+    height: number,
+    intensity: number,
+    range: number,
+    phaseOffset: number,
+    withPole: boolean,
+  ): void {
+    if (withPole && this.lampPoleMat) {
+      const pole = MeshBuilder.CreateCylinder(
+        `${id}_pole`,
+        { diameter: 0.12, height, tessellation: 8 },
+        this.scene,
+      );
+      pole.position = new Vector3(basePos.x, basePos.y + height * 0.5, basePos.z);
+      pole.material = this.lampPoleMat;
+      pole.freezeWorldMatrix();
+      this.addShadowCaster(pole);
+    }
+
+    if (this.lampBulbMat) {
+      const lanternBulb = MeshBuilder.CreateSphere(
+        `${id}_bulb`,
+        { diameter: 0.24, segments: 8 },
+        this.scene,
+      );
+      lanternBulb.position = new Vector3(basePos.x, basePos.y + height, basePos.z);
+      lanternBulb.material = this.lampBulbMat;
+      lanternBulb.freezeWorldMatrix();
+    }
+
+    this.lampFixtures.push({
+      id,
+      x: basePos.x,
+      y: basePos.y + height - 0.12,
+      z: basePos.z,
+      baseIntensity: intensity,
+      range,
+      phaseOffset,
+    });
   }
 
   /**
@@ -132,38 +199,75 @@ export class NightAtmosphereSystem {
     }
   }
 
-  public update(dt: number, interiorBlend: number, lightningFlash: number): void {
+  public update(
+    dt: number,
+    interiorBlend: number,
+    lightningFlash: number,
+    focusPos: Vector3,
+  ): void {
     this.elapsedSeconds += dt;
     this.interiorBlend = Math.max(0, Math.min(1, interiorBlend));
     this.lightningFlash = Math.max(0, Math.min(1, lightningFlash));
 
     this.syncLightingAndFog();
-
-    for (const lamp of this.flickerLamps) {
-      const wave =
-        Math.sin(this.elapsedSeconds * 4.7 + lamp.phaseOffset) * 0.05 +
-        Math.sin(this.elapsedSeconds * 11.3 + lamp.phaseOffset * 2.1) * 0.03;
-      lamp.light.intensity = lamp.baseIntensity * (1 + wave);
-    }
+    this.updatePooledLampLights(focusPos);
   }
 
   private syncLightingAndFog(): void {
     const b = this.interiorBlend;
-    const flashBoost = this.lightningFlash * (1 - b * 0.72);
+    const flashBoost = this.lightningFlash * (1 - b * 0.65);
 
-    // Smooth exterior moonlight -> dark claustrophobic house interior transition
+    // Smooth exterior moonlight -> readable dark house interior transition (ambient 0.30 indoors)
     if (this.ambientSky) {
-      this.ambientSky.intensity = (0.72 * (1 - b) + 0.15 * b) + flashBoost * 0.55;
+      this.ambientSky.intensity = 0.72 * (1 - b) + 0.3 * b + flashBoost * 0.65;
     }
     if (this.moonLight) {
-      this.moonLight.intensity = (2.15 * (1 - b) + 0.24 * b) + flashBoost * 1.45;
+      this.moonLight.intensity = 2.15 * (1 - b) + 0.24 * b + flashBoost * 1.55;
     }
     if (this.playerRimLight) {
-      this.playerRimLight.intensity = 0.85 * (1 - b * 0.65);
+      this.playerRimLight.intensity = 0.85 * (1 - b * 0.65) + flashBoost * 0.35;
     }
 
-    Color3.LerpToRef(EXTERIOR_FOG_COLOR, INTERIOR_FOG_COLOR, b, this.scene.fogColor);
+    // Illuminate the starry sky dome during lightning flashes (emissiveColor adds onto emissiveTexture)
+    if (this.skyMat) {
+      const skyFlash = this.lightningFlash;
+      this.skyMat.emissiveColor.set(0.32 * skyFlash, 0.42 * skyFlash, 0.62 * skyFlash);
+    }
+
+    Color3.LerpToRef(EXTERIOR_FOG_COLOR, INTERIOR_FOG_COLOR, b, this.scratchFogColor);
+    Color3.LerpToRef(
+      this.scratchFogColor,
+      LIGHTNING_FOG_COLOR,
+      flashBoost * 0.42,
+      this.scene.fogColor,
+    );
     this.scene.fogDensity = this.exteriorFogDensity * (1 - b) + 0.042 * b;
+  }
+
+  private updatePooledLampLights(focusPos: Vector3): void {
+    const activeFixtures = selectNearestLamps(
+      this.lampFixtures,
+      focusPos.x,
+      focusPos.z,
+      this.lampLightPool.length,
+    );
+
+    for (let i = 0; i < this.lampLightPool.length; i++) {
+      const light = this.lampLightPool[i];
+      const fixture = activeFixtures[i];
+      if (!fixture) {
+        light.intensity = 0;
+        continue;
+      }
+
+      light.position.set(fixture.x, fixture.y, fixture.z);
+      light.range = fixture.range;
+
+      const wave =
+        Math.sin(this.elapsedSeconds * 4.7 + fixture.phaseOffset) * 0.05 +
+        Math.sin(this.elapsedSeconds * 11.3 + fixture.phaseOffset * 2.1) * 0.03;
+      light.intensity = fixture.baseIntensity * (1 + wave);
+    }
   }
 
   private configureToneMappingAndFog(preset: GraphicsPreset): void {
@@ -264,12 +368,14 @@ export class NightAtmosphereSystem {
 
     skyTex.update(false);
 
+    // Kept unfrozen (1 unlit mesh) so lightning flashes can illuminate skyMat.emissiveColor smoothly
     const skyMat = new StandardMaterial('starryNightSkyMat', this.scene);
     skyMat.disableLighting = true;
     skyMat.emissiveTexture = skyTex;
+    skyMat.emissiveColor = new Color3(0, 0, 0);
     skyMat.backFaceCulling = false;
     skyMat.fogEnabled = false;
-    skyMat.freeze();
+    this.skyMat = skyMat;
 
     const dome = MeshBuilder.CreateSphere(
       'nightSkyDome',
@@ -437,6 +543,7 @@ export class NightAtmosphereSystem {
     this.moonLight.intensity = 2.15;
     this.moonLight.diffuse = new Color3(0.76, 0.86, 1.0);
     this.moonLight.specular = new Color3(0.65, 0.78, 0.96);
+    // Tightened depth range improves shadow precision on mobile 1024px shadow maps
     this.moonLight.shadowMinZ = 8;
     this.moonLight.shadowMaxZ = 95;
 
@@ -451,6 +558,7 @@ export class NightAtmosphereSystem {
 
     if (preset.shadowsEnabled) {
       this.shadowGenerator = new ShadowGenerator(preset.shadowMapSize, this.moonLight);
+      // Tuned tightly to prevent foot-shadow detachment (peter-panning) without shadow acne
       this.shadowGenerator.bias = 0.00035;
       this.shadowGenerator.normalBias = 0.008;
       this.shadowGenerator.setDarkness(0.32);
@@ -468,6 +576,17 @@ export class NightAtmosphereSystem {
     this.refreshFrozenMaterials();
   }
 
+  private createLampLightPool(): void {
+    for (let i = 0; i < LAMP_LIGHT_POOL_SIZE; i++) {
+      const pointLight = new PointLight(`pooledLampLight_${i}`, new Vector3(0, -100, 0), this.scene);
+      pointLight.diffuse = new Color3(1.0, 0.68, 0.34);
+      pointLight.specular = new Color3(0.85, 0.58, 0.3);
+      pointLight.intensity = 0;
+      pointLight.range = 18;
+      this.lampLightPool.push(pointLight);
+    }
+  }
+
   private createGameplayAccentLanterns(): void {
     const poleMat = new PBRMaterial('rustedLampPoleMat', this.scene);
     poleMat.albedoColor = new Color3(0.22, 0.2, 0.19);
@@ -475,60 +594,19 @@ export class NightAtmosphereSystem {
     poleMat.metallic = 0.45;
     poleMat.maxSimultaneousLights = 5;
     poleMat.freeze();
+    this.lampPoleMat = poleMat;
 
     const bulbMat = new StandardMaterial('warmLanternBulbMat', this.scene);
     bulbMat.disableLighting = true;
     bulbMat.emissiveColor = new Color3(1.0, 0.72, 0.36);
     bulbMat.freeze();
-
-    const createLamp = (
-      id: string,
-      basePos: Vector3,
-      height: number,
-      intensity: number,
-      range: number,
-      phaseOffset: number,
-      withPole: boolean,
-    ): void => {
-      if (withPole) {
-        const pole = MeshBuilder.CreateCylinder(
-          `${id}_pole`,
-          { diameter: 0.12, height, tessellation: 8 },
-          this.scene,
-        );
-        pole.position = new Vector3(basePos.x, basePos.y + height * 0.5, basePos.z);
-        pole.material = poleMat;
-        pole.freezeWorldMatrix();
-        this.addShadowCaster(pole);
-      }
-
-      const lanternBulb = MeshBuilder.CreateSphere(
-        `${id}_bulb`,
-        { diameter: 0.24, segments: 8 },
-        this.scene,
-      );
-      lanternBulb.position = new Vector3(basePos.x, basePos.y + height, basePos.z);
-      lanternBulb.material = bulbMat;
-      lanternBulb.freezeWorldMatrix();
-
-      const pointLight = new PointLight(
-        `${id}_light`,
-        new Vector3(basePos.x, basePos.y + height - 0.12, basePos.z),
-        this.scene,
-      );
-      pointLight.diffuse = new Color3(1.0, 0.68, 0.34);
-      pointLight.specular = new Color3(0.85, 0.58, 0.3);
-      pointLight.intensity = intensity;
-      pointLight.range = range;
-
-      this.flickerLamps.push({ light: pointLight, baseIntensity: intensity, phaseOffset });
-    };
+    this.lampBulbMat = bulbMat;
 
     // 1. Roadside abandoned streetlamp illuminating the road & vehicles
-    createLamp('roadsideLamp', new Vector3(-4.6, 0, 2.2), 3.7, 3.2, 20, 0.4, true);
+    this.addLampFixture('roadsideLamp', new Vector3(-4.6, 0, 2.2), 3.7, 3.2, 20, 0.4, true);
 
     // 2. Hanging porch lantern right above the abandoned house front door
-    createLamp('housePorchLantern', new Vector3(7.45, 0, 12.25), 2.75, 2.9, 15, 2.1, false);
+    this.addLampFixture('housePorchLantern', new Vector3(7.45, 0, 12.25), 2.75, 2.9, 15, 2.1, false);
   }
 
   public dispose(): void {
@@ -539,11 +617,16 @@ export class NightAtmosphereSystem {
     this.pendingRefreezeMaterials = [];
     this.playerRimLight?.dispose();
     this.playerRimLight = null;
+    for (const light of this.lampLightPool) {
+      light.dispose();
+    }
+    this.lampLightPool.length = 0;
+    this.lampFixtures.length = 0;
     this.shadowGenerator?.dispose();
     this.skyDome?.dispose();
+    this.skyMat?.dispose();
     this.skyTexture?.dispose();
     this.moonMesh?.dispose();
     this.moonHalo?.dispose();
-    this.flickerLamps.length = 0;
   }
 }
