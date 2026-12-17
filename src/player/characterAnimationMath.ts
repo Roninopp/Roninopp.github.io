@@ -44,7 +44,6 @@ export function matchLocomotionClips<T extends { name: string }>(
   const hasNativeCrouch = Boolean(stateMap.crouchIdle || stateMap.crouchWalk);
   const hasNativeJump = Boolean(stateMap.jump || stateMap.fall);
 
-  // Clean fallbacks when a 3-clip model (e.g., Soldier.glb: Idle/Walk/Run) lacks crouch or jump clips
   const fallbackIdle = stateMap.idle ?? usable[0];
   const fallbackWalk = stateMap.walk ?? stateMap.run ?? fallbackIdle;
   const fallbackRun = stateMap.run ?? fallbackWalk;
@@ -77,30 +76,29 @@ export function computeAnimationSpeedRatio(
     case 'crouchIdle':
       return 1.0;
     case 'walk':
-      // Mixamo/Soldier walk cycle covers ~1.75 m/s at 1.0x
       return clamp(speed / 1.75, 0.7, 1.35);
     case 'crouchWalk':
       return clamp(speed / 2.1, 0.65, 1.1);
     case 'run':
-      // Mixamo/Soldier run cycle covers ~4.3 m/s at 1.0x
       return clamp(speed / 4.3, 0.8, 1.25);
     case 'sprint':
       return clamp(speed / 4.6, 1.15, 1.52);
     case 'jump':
     case 'fall':
-      // If using a Run clip as airborne fallback, slow it dramatically so feet do not spin in mid-air
       return hasNativeJump ? 1.0 : 0.22;
   }
 }
 
 export interface PostureOffset {
   yOffset: number;
+  scaleY: number;
+  scaleXZ: number;
   pitchRad: number;
 }
 
 /**
- * Returns subtle visual posture adjustments for models lacking native crouch/jump clips,
- * and subtle forward lean while sprinting.
+ * Returns visual posture adjustments around the feet-anchored pivot (y = 0).
+ * Keeps yOffset = 0 during crouch so feet never sink into the ground.
  */
 export function computePostureOffsets(
   state: PlayerLocomotionState,
@@ -108,15 +106,15 @@ export function computePostureOffsets(
   hasNativeJump: boolean,
 ): PostureOffset {
   if ((state === 'crouchIdle' || state === 'crouchWalk') && !hasNativeCrouch) {
-    return { yOffset: -0.28, pitchRad: 0.22 };
+    return { yOffset: 0, scaleY: 0.74, scaleXZ: 1.05, pitchRad: 0.12 };
   }
   if ((state === 'jump' || state === 'fall') && !hasNativeJump) {
-    return { yOffset: 0.08, pitchRad: state === 'jump' ? -0.06 : 0.1 };
+    return { yOffset: 0.06, scaleY: 1.0, scaleXZ: 1.0, pitchRad: state === 'jump' ? -0.06 : 0.1 };
   }
   if (state === 'sprint') {
-    return { yOffset: -0.03, pitchRad: 0.09 };
+    return { yOffset: 0, scaleY: 0.98, scaleXZ: 1.0, pitchRad: 0.08 };
   }
-  return { yOffset: 0, pitchRad: 0 };
+  return { yOffset: 0, scaleY: 1.0, scaleXZ: 1.0, pitchRad: 0 };
 }
 
 function clamp(value: number, min: number, max: number): number {
