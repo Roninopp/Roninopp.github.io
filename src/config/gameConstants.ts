@@ -1,8 +1,10 @@
 export const WORLD_CONFIG = {
+  /** Initial playable sector size in meters (150m x 150m). */
   SIZE_METERS: 150,
   HALF_SIZE_METERS: 75,
   ROAD_WIDTH_METERS: 7.5,
   GRAVITY_Y: -9.81,
+  /** Maximum physics/logic step clamp (seconds) to avoid tunneling on mobile frame drops. */
   MAX_DELTA_SECONDS: 0.05,
 } as const;
 
@@ -19,7 +21,7 @@ export const HOUSE_CONFIG = {
 } as const;
 
 export const FLASHLIGHT_CONFIG = {
-  INTENSITY: 16.0,
+  INTENSITY: 40.0,
   RANGE_METERS: 34,
   CONE_ANGLE_RAD: 0.86,
   INNER_ANGLE_RAD: 0.34,
@@ -28,11 +30,13 @@ export const FLASHLIGHT_CONFIG = {
 } as const;
 
 export const NIGHT_ATMOSPHERE_CONFIG = {
+  /** Visible full moon placement in the front-right upper sky (frames road & abandoned house). */
   MOON_SKY_DIR_X: 0.26,
   MOON_SKY_DIR_Y: 0.34,
   MOON_SKY_DIR_Z: 0.9,
   MOON_DISTANCE: 145,
   MOON_DIAMETER: 24,
+  /** Calibrated for normal (~50%) phone brightness on AMOLED displays without washing out horror tone. */
   MOBILE_EXPOSURE: 1.28,
   MOBILE_CONTRAST: 1.12,
   VIGNETTE_WEIGHT: 1.5,
