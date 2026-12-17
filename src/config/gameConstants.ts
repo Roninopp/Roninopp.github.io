@@ -22,12 +22,7 @@ export const NIGHT_ATMOSPHERE_CONFIG = {
 } as const;
 
 export const PLAYER_CONFIG = {
-  /** Self-hosted primary character path (upload CC0 Quaternius or Mixamo GLB here). */
   CHARACTER_GLB_PATH: 'assets/models/survivor.glb',
-  /**
-   * Verified realistic rigged human fallback (Soldier.glb, 2.06 MB, Adobe Mixamo via Three.js examples).
-   * Used automatically until public/assets/models/survivor.glb is committed locally.
-   */
   CHARACTER_REMOTE_FALLBACK_URLS: [
     'https://cdn.jsdelivr.net/gh/mrdoob/three.js@dev/examples/models/gltf/Soldier.glb',
     'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Soldier.glb',
@@ -61,7 +56,7 @@ export const PLAYER_CONFIG = {
 } as const;
 
 export const CAMERA_CONFIG = {
-  DEFAULT_DISTANCE: 4.8,
+  DEFAULT_DISTANCE: 3.8,
   MIN_DISTANCE: 2.6,
   MAX_DISTANCE: 9.0,
   SHOULDER_RIGHT_OFFSET: 0.48,
