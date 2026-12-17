@@ -5,7 +5,6 @@ describe('PlayerVitals', () => {
   it('drains stamina while sprinting, locks sprint on exhaustion, and recovers after delay', () => {
     const vitals = new PlayerVitals();
 
-    // Drain stamina completely
     for (let i = 0; i < 6; i++) {
       vitals.update(1.0, true, true);
     }
@@ -13,20 +12,22 @@ describe('PlayerVitals', () => {
     expect(vitals.getSnapshot().exhausted).toBe(true);
     expect(vitals.canSprint()).toBe(false);
 
-    // Wait through regen delay (0.85s) -> still 0
     vitals.update(0.8, false, false);
     expect(vitals.getSnapshot().stamina).toBe(0);
 
-    // Regenerate past recovery threshold (20)
     vitals.update(1.2, false, false);
     expect(vitals.getSnapshot().stamina).toBeGreaterThanOrEqual(20);
     expect(vitals.canSprint()).toBe(true);
   });
 
-  it('tracks jump stamina cost, damage, death, and respawn cleanly', () => {
+  it('tracks jump stamina cost, melee stamina drain, damage, death, and respawn cleanly', () => {
     const vitals = new PlayerVitals();
     expect(vitals.consumeJumpStamina()).toBe(true);
-    expect(vitals.getSnapshot().stamina).toBeLessThan(100);
+    const afterJump = vitals.getSnapshot().stamina;
+    expect(afterJump).toBeLessThan(100);
+
+    vitals.drainStamina(10);
+    expect(vitals.getSnapshot().stamina).toBe(afterJump - 10);
 
     vitals.takeDamage(120);
     expect(vitals.isDead()).toBe(true);
