@@ -1,6 +1,6 @@
 import { Scene } from '@babylonjs/core/scene';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
-import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
@@ -48,7 +48,6 @@ export class WorldManager {
   }
 
   public spawnPhysicsTestCrate(): void {
-    // Recycle oldest dynamic crate so mobile memory and physics stay bounded
     if (this.testCrates.length >= MAX_TEST_CRATES) {
       const oldest = this.testCrates.shift();
       if (oldest) {
@@ -94,7 +93,6 @@ export class WorldManager {
     this.scene.fogColor = nightColor;
     this.scene.fogDensity = preset.fogDensity;
 
-    // Built-in PBR ACES tone mapping + subtle horror vignette (zero extra render-target cost)
     const img = this.scene.imageProcessingConfiguration;
     img.toneMappingEnabled = true;
     img.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
@@ -171,7 +169,6 @@ export class WorldManager {
       this.scene,
     );
 
-    // Abandoned road strip running north-south through the 150m sector
     const roadMat = new PBRMaterial('roadGreyboxMat', this.scene);
     roadMat.albedoColor = new Color3(0.14, 0.145, 0.155);
     roadMat.roughness = 0.86;
@@ -195,7 +192,6 @@ export class WorldManager {
   }
 
   private createGreyboxLandmarks(): void {
-    // Clearly labeled greybox proxy for Phase 2 player spawn height (1.75m)
     const markerMat = new PBRMaterial('spawnProxyMat', this.scene);
     markerMat.albedoColor = new Color3(0.26, 0.34, 0.42);
     markerMat.roughness = 0.65;
@@ -211,7 +207,6 @@ export class WorldManager {
     playerProxy.receiveShadows = true;
     this.addShadowCaster(playerProxy);
 
-    // Marked footprint shell of the first abandoned house (to be replaced in Phase 3)
     const houseMat = new PBRMaterial('houseFootprintMat', this.scene);
     houseMat.albedoColor = new Color3(0.18, 0.16, 0.15);
     houseMat.roughness = 0.92;
@@ -276,7 +271,6 @@ export class WorldManager {
     const canopyMatrices = new Float32Array(treeCount * 16);
     const half = WORLD_CONFIG.HALF_SIZE_METERS - 4;
 
-    // Deterministic pseudo-random placement keeping the road and house clearing unobstructed
     let seed = 1337;
     const rand = (): number => {
       seed = (seed * 16807) % 2147483647;
@@ -290,23 +284,23 @@ export class WorldManager {
       const x = (rand() * 2 - 1) * half;
       const z = (rand() * 2 - 1) * half;
 
-      // Clear central road corridor & house zone
       if (Math.abs(x) < WORLD_CONFIG.ROAD_WIDTH_METERS + 2.5) continue;
       if (x > 4 && x < 23 && z > 4 && z < 24) continue;
 
       const scale = 0.8 + rand() * 0.7;
       const rotY = rand() * Math.PI * 2;
+      const rotation = Quaternion.RotationYawPitchRoll(rotY, 0, 0);
 
       const trunkMatrix = Matrix.Compose(
         new Vector3(scale, scale, scale),
-        Matrix.RotationY(rotY).toQuaternion(),
+        rotation,
         new Vector3(x, 2.25 * scale, z),
       );
       trunkMatrix.copyToArray(trunkMatrices, placed * 16);
 
       const canopyMatrix = Matrix.Compose(
         new Vector3(scale, scale, scale),
-        Matrix.RotationY(rotY).toQuaternion(),
+        rotation,
         new Vector3(x, 5.8 * scale, z),
       );
       canopyMatrix.copyToArray(canopyMatrices, placed * 16);
