@@ -19,7 +19,7 @@ import {
   matchLocomotionClips,
 } from './characterAnimationMath';
 
-const CHARACTER_MAX_LIGHTS = 5;
+const CHARACTER_MAX_LIGHTS = 6;
 
 interface CharacterCandidate {
   url: string;
@@ -165,7 +165,7 @@ export class CharacterAvatar {
       }
     }
 
-    // Allow 5 simultaneous lights (sky + moon + 2 lanterns + player-only rim light)
+    // Allow 6 simultaneous lights (sky + moon + flashlight + 2 pooled lamps + player-only rim light)
     for (const mat of container.materials) {
       if (mat instanceof PBRMaterial) {
         mat.maxSimultaneousLights = CHARACTER_MAX_LIGHTS;
