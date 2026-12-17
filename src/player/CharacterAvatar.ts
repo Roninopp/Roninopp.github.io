@@ -12,6 +12,18 @@ import type { Scene } from '@babylonjs/core/scene';
 import { PLAYER_CONFIG } from '../config/gameConstants';
 import { resolveAssetUrl } from '../config/platform';
 import type { CharacterAssetMode, PlayerLocomotionState } from '../types/events';
+import {
+  computeAnimationSpeedRatio,
+  computePostureOffsets,
+  matchLocomotionClips,
+} from './characterAnimationMath';
+
+interface CharacterCandidate {
+  url: string;
+  mode: Exclude<CharacterAssetMode, 'fallback-rig'>;
+  facingOffsetY: number;
+  verifyHeadFirst: boolean;
+}
 
 interface FallbackRigJoints {
   pelvis: TransformNode;
@@ -27,20 +39,10 @@ interface FallbackRigJoints {
   rightKnee: TransformNode;
 }
 
-const ANIM_PATTERNS: Record<PlayerLocomotionState, RegExp[]> = {
-  idle: [/^idle$/i, /idle/i, /stand/i],
-  walk: [/^walk$/i, /walk(?!.*crouch)/i],
-  run: [/^run$/i, /jog/i, /run/i],
-  sprint: [/sprint/i, /fast.*run/i, /^run$/i],
-  crouchIdle: [/crouch.*idle/i, /crouch_idle/i, /^crouch$/i],
-  crouchWalk: [/crouch.*walk/i, /crouch.*move/i, /sneak/i, /crouch/i],
-  jump: [/jump.*start/i, /^jump$/i, /jump/i],
-  fall: [/fall/i, /air/i, /jump/i],
-};
-
 export class CharacterAvatar {
   public readonly root: TransformNode;
   private readonly scene: Scene;
+  private readonly postureNode: TransformNode;
   private readonly visualRoot: TransformNode;
   private readonly meshes: AbstractMesh[] = [];
 
@@ -48,6 +50,8 @@ export class CharacterAvatar {
   private container: AssetContainer | null = null;
   private readonly animMap = new Map<PlayerLocomotionState, AnimationGroup>();
   private readonly animWeights = new Map<AnimationGroup, number>();
+  private hasNativeCrouch = false;
+  private hasNativeJump = false;
   private activeState: PlayerLocomotionState = 'idle';
 
   private fallbackJoints: FallbackRigJoints | null = null;
@@ -57,24 +61,47 @@ export class CharacterAvatar {
   constructor(scene: Scene) {
     this.scene = scene;
     this.root = new TransformNode('playerAvatarRoot', scene);
+    this.postureNode = new TransformNode('playerAvatarPosture', scene);
+    this.postureNode.parent = this.root;
     this.visualRoot = new TransformNode('playerAvatarVisual', scene);
-    this.visualRoot.parent = this.root;
+    this.visualRoot.parent = this.postureNode;
   }
 
   public async load(): Promise<{ mode: CharacterAssetMode; shadowCasters: AbstractMesh[] }> {
-    const modelUrl = resolveAssetUrl(PLAYER_CONFIG.CHARACTER_GLB_PATH);
-    const glbAvailable = await this.checkGlbAvailable(modelUrl);
+    const candidates: CharacterCandidate[] = [
+      {
+        url: resolveAssetUrl(PLAYER_CONFIG.CHARACTER_GLB_PATH),
+        mode: 'glb-local',
+        // Standard glTF forward (+Z), e.g., Quaternius Universal Animation Library
+        facingOffsetY: 0,
+        verifyHeadFirst: true,
+      },
+      ...PLAYER_CONFIG.CHARACTER_REMOTE_FALLBACK_URLS.map((url): CharacterCandidate => ({
+        url,
+        mode: 'glb-soldier',
+        // Soldier.glb faces -Z in glTF space; rotate 180 deg so forward aligns with +Z movement
+        facingOffsetY: Math.PI,
+        verifyHeadFirst: false,
+      })),
+    ];
 
-    if (glbAvailable) {
+    for (const candidate of candidates) {
+      if (candidate.verifyHeadFirst) {
+        const available = await this.checkLocalGlbAvailable(candidate.url);
+        if (!available) continue;
+      }
+
       try {
-        await this.loadGlbCharacter(modelUrl);
-        this.assetMode = 'glb';
+        await this.loadGlbCharacter(candidate.url, candidate.facingOffsetY);
+        this.assetMode = candidate.mode;
         return { mode: this.assetMode, shadowCasters: [...this.meshes] };
       } catch (err) {
-        console.warn('[CharacterAvatar] Failed to parse survivor.glb, falling back to articulated test rig:', err);
+        console.warn(`[CharacterAvatar] Unable to load ${candidate.url}:`, err);
+        this.cleanupPartialLoad();
       }
     }
 
+    // Offline-only fallback when no local survivor.glb exists and remote CDN is unreachable
     this.buildArticulatedTestRig();
     this.assetMode = 'fallback-rig';
     return { mode: this.assetMode, shadowCasters: [...this.meshes] };
@@ -101,58 +128,71 @@ export class CharacterAvatar {
   public updateAnimation(dt: number, state: PlayerLocomotionState, horizontalSpeed: number): void {
     this.activeState = state;
 
-    if (this.assetMode === 'glb') {
-      this.updateGlbBlend(dt, state);
+    if (this.assetMode !== 'fallback-rig') {
+      this.updateGlbAnimation(dt, state, horizontalSpeed);
     } else {
       this.updateFallbackRigAnimation(dt, state, horizontalSpeed);
     }
   }
 
-  private async checkGlbAvailable(url: string): Promise<boolean> {
+  private async checkLocalGlbAvailable(url: string): Promise<boolean> {
     try {
       const res = await fetch(url, { method: 'HEAD' });
       if (!res.ok) return false;
       const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
-      // GitHub Pages serves text/html for missing files; reject HTML responses cleanly
-      if (contentType.includes('text/html')) return false;
-      return true;
+      return !contentType.includes('text/html');
     } catch {
       return false;
     }
   }
 
-  private async loadGlbCharacter(url: string): Promise<void> {
-    const container = await LoadAssetContainerAsync(url, this.scene);
+  private async loadGlbCharacter(url: string, facingOffsetY: number): Promise<void> {
+    const container = await LoadAssetContainerAsync(url, this.scene, {
+      pluginExtension: '.glb',
+    });
     this.container = container;
     container.addAllToScene();
-
-    let minY = Number.POSITIVE_INFINITY;
-    let maxY = Number.NEGATIVE_INFINITY;
 
     for (const mesh of container.meshes) {
       if (!mesh.parent) {
         mesh.parent = this.visualRoot;
       }
       mesh.receiveShadows = true;
+      mesh.isPickable = false;
       if (mesh.getTotalVertices() > 0) {
+        // Prevent frustum-culling flicker when skeletal animation extends outside bind-pose bounds
+        mesh.alwaysSelectAsActiveMesh = true;
         this.meshes.push(mesh);
-        mesh.computeWorldMatrix(true);
-        const bb = mesh.getBoundingInfo().boundingBox;
-        minY = Math.min(minY, bb.minimumWorld.y);
-        maxY = Math.max(maxY, bb.maximumWorld.y);
       }
     }
 
-    if (Number.isFinite(minY) && Number.isFinite(maxY) && maxY - minY > 0.2) {
-      const scale = PLAYER_CONFIG.STANDING_HEIGHT / (maxY - minY);
-      this.visualRoot.scaling.setAll(scale);
-      this.visualRoot.position.y = -minY * scale;
+    // Calibrate PBR materials for crisp readability under cool moonlight on mobile displays
+    for (const mat of container.materials) {
+      if (mat instanceof PBRMaterial) {
+        mat.maxSimultaneousLights = 4;
+        mat.directIntensity = Math.max(mat.directIntensity, 1.15);
+        mat.roughness = Math.max(mat.roughness ?? 0.75, 0.55);
+      }
     }
 
-    // glTF humanoid models face +Z in right-handed space; align facing +Z in Babylon left-handed world
-    this.visualRoot.rotation.y = Math.PI;
-
+    // Bind and apply idle pose before measuring hierarchy bounds for accurate grounding
     this.mapAnimationGroups(container.animationGroups);
+    this.visualRoot.rotation.y = facingOffsetY;
+    this.visualRoot.computeWorldMatrix(true);
+    for (const mesh of container.meshes) {
+      mesh.computeWorldMatrix(true);
+    }
+
+    const bounds = this.visualRoot.getHierarchyBoundingVectors(true);
+    const rawHeight = bounds.max.y - bounds.min.y;
+    if (Number.isFinite(rawHeight) && rawHeight > 0.25 && rawHeight < 500) {
+      const scale = PLAYER_CONFIG.STANDING_HEIGHT / rawHeight;
+      this.visualRoot.scaling.setAll(scale);
+      const groundedY = -bounds.min.y * scale;
+      if (Number.isFinite(groundedY) && Math.abs(groundedY) < 1.2) {
+        this.visualRoot.position.y = groundedY;
+      }
+    }
   }
 
   private mapAnimationGroups(groups: AnimationGroup[]): void {
@@ -162,43 +202,48 @@ export class CharacterAvatar {
       this.animWeights.set(group, 0);
     }
 
-    const states = Object.keys(ANIM_PATTERNS) as PlayerLocomotionState[];
-    for (const state of states) {
-      const patterns = ANIM_PATTERNS[state];
-      let matched: AnimationGroup | undefined;
-      for (const rx of patterns) {
-        matched = groups.find((g) => rx.test(g.name));
-        if (matched) break;
-      }
-      if (matched) {
-        this.animMap.set(state, matched);
-      }
+    const mapped = matchLocomotionClips(groups);
+    this.hasNativeCrouch = mapped.hasNativeCrouch;
+    this.hasNativeJump = mapped.hasNativeJump;
+
+    for (const [state, group] of Object.entries(mapped.stateMap) as Array<
+      [PlayerLocomotionState, AnimationGroup]
+    >) {
+      this.animMap.set(state, group);
     }
 
     const initial = this.animMap.get('idle') ?? groups[0];
     if (initial) {
-      initial.start(true, 1.0);
+      initial.start(true, 1.0, initial.from, initial.to, false);
       initial.setWeightForAllAnimatables(1.0);
       this.animWeights.set(initial, 1.0);
     }
   }
 
-  private updateGlbBlend(dt: number, state: PlayerLocomotionState): void {
+  private updateGlbAnimation(
+    dt: number,
+    state: PlayerLocomotionState,
+    horizontalSpeed: number,
+  ): void {
     const targetGroup =
       this.animMap.get(state) ?? this.animMap.get('idle') ?? this.container?.animationGroups[0];
     if (!targetGroup) return;
 
-    const blendRate = dt / 0.16;
-    const isLooping = state !== 'jump';
+    const targetSpeedRatio = computeAnimationSpeedRatio(state, horizontalSpeed, this.hasNativeJump);
+    targetGroup.speedRatio = targetSpeedRatio;
+
+    const blendDuration = state === 'jump' || state === 'fall' ? 0.09 : 0.14;
+    const blendStep = dt / blendDuration;
+    const shouldLoop = state !== 'jump' || !this.hasNativeJump;
 
     for (const [group, weight] of this.animWeights) {
       const isTarget = group === targetGroup;
       const nextWeight = isTarget
-        ? Math.min(1, weight + blendRate)
-        : Math.max(0, weight - blendRate);
+        ? Math.min(1, weight + blendStep)
+        : Math.max(0, weight - blendStep);
 
       if (isTarget && !group.isPlaying) {
-        group.start(isLooping, state === 'sprint' ? 1.15 : 1.0);
+        group.start(shouldLoop, targetSpeedRatio, group.from, group.to, false);
       }
 
       group.setWeightForAllAnimatables(nextWeight);
@@ -208,30 +253,47 @@ export class CharacterAvatar {
         group.stop();
       }
     }
+
+    // Smooth posture adjustment (crouch drop / sprint lean / airborne pitch)
+    const posture = computePostureOffsets(state, this.hasNativeCrouch, this.hasNativeJump);
+    const postureBlend = 1 - Math.exp(-12 * dt);
+    this.postureNode.position.y += (posture.yOffset - this.postureNode.position.y) * postureBlend;
+    this.postureNode.rotation.x += (posture.pitchRad - this.postureNode.rotation.x) * postureBlend;
+  }
+
+  private cleanupPartialLoad(): void {
+    this.container?.dispose();
+    this.container = null;
+    this.meshes.length = 0;
+    this.animMap.clear();
+    this.animWeights.clear();
+    this.visualRoot.position.set(0, 0, 0);
+    this.visualRoot.rotation.set(0, 0, 0);
+    this.visualRoot.scaling.setAll(1);
   }
 
   /**
-   * Temporary articulated humanoid test mannequin used ONLY until
-   * public/assets/models/survivor.glb is uploaded.
+   * Offline-only articulated fallback rig used ONLY if no local survivor.glb is present
+   * and the remote verified Soldier.glb CDN cannot be reached.
    */
   private buildArticulatedTestRig(): void {
     const jacketMat = new PBRMaterial('testRigJacketMat', this.scene);
-    jacketMat.albedoColor = new Color3(0.22, 0.25, 0.23);
-    jacketMat.roughness = 0.88;
+    jacketMat.albedoColor = new Color3(0.28, 0.32, 0.29);
+    jacketMat.roughness = 0.86;
     jacketMat.metallic = 0.04;
 
     const pantsMat = new PBRMaterial('testRigPantsMat', this.scene);
-    pantsMat.albedoColor = new Color3(0.14, 0.16, 0.19);
-    pantsMat.roughness = 0.9;
+    pantsMat.albedoColor = new Color3(0.2, 0.23, 0.27);
+    pantsMat.roughness = 0.88;
     pantsMat.metallic = 0.02;
 
     const skinMat = new PBRMaterial('testRigSkinMat', this.scene);
-    skinMat.albedoColor = new Color3(0.58, 0.45, 0.37);
-    skinMat.roughness = 0.72;
+    skinMat.albedoColor = new Color3(0.66, 0.52, 0.42);
+    skinMat.roughness = 0.7;
     skinMat.metallic = 0.0;
 
     const gearMat = new PBRMaterial('testRigGearMat', this.scene);
-    gearMat.albedoColor = new Color3(0.11, 0.1, 0.09);
+    gearMat.albedoColor = new Color3(0.16, 0.14, 0.13);
     gearMat.roughness = 0.78;
     gearMat.metallic = 0.12;
 
@@ -258,7 +320,6 @@ export class CharacterAvatar {
     chestMesh.position.y = 0.23;
     registerMesh(chestMesh, jacketMat);
 
-    // Backpack gives an unmistakable forward/back silhouette in third-person view
     const packMesh = MeshBuilder.CreateBox('rigPackMesh', { width: 0.3, height: 0.38, depth: 0.15 }, this.scene);
     packMesh.parent = torso;
     packMesh.position = new Vector3(0, 0.24, -0.17);
@@ -399,15 +460,10 @@ export class CharacterAvatar {
     const crouchLegBend = isCrouching ? -0.58 : 0;
     const crouchKneeBend = isCrouching ? 1.12 : 0.06;
 
-    const leftHipTarget = crouchLegBend + s * strideAmp;
-    const rightHipTarget = crouchLegBend - s * strideAmp;
-    const leftKneeTarget = crouchKneeBend + Math.max(0, -c) * strideAmp * 0.95;
-    const rightKneeTarget = crouchKneeBend + Math.max(0, c) * strideAmp * 0.95;
-
-    j.leftHip.rotation.x = lerp(j.leftHip.rotation.x, leftHipTarget);
-    j.rightHip.rotation.x = lerp(j.rightHip.rotation.x, rightHipTarget);
-    j.leftKnee.rotation.x = lerp(j.leftKnee.rotation.x, leftKneeTarget);
-    j.rightKnee.rotation.x = lerp(j.rightKnee.rotation.x, rightKneeTarget);
+    j.leftHip.rotation.x = lerp(j.leftHip.rotation.x, crouchLegBend + s * strideAmp);
+    j.rightHip.rotation.x = lerp(j.rightHip.rotation.x, crouchLegBend - s * strideAmp);
+    j.leftKnee.rotation.x = lerp(j.leftKnee.rotation.x, crouchKneeBend + Math.max(0, -c) * strideAmp * 0.95);
+    j.rightKnee.rotation.x = lerp(j.rightKnee.rotation.x, crouchKneeBend + Math.max(0, c) * strideAmp * 0.95);
 
     j.leftShoulder.rotation.x = lerp(j.leftShoulder.rotation.x, -s * armAmp);
     j.rightShoulder.rotation.x = lerp(j.rightShoulder.rotation.x, s * armAmp);
