@@ -7,6 +7,7 @@ import {
 } from '@babylonjs/core/pure';
 import '@babylonjs/core/Physics/joinedPhysicsEngineComponent';
 import '@babylonjs/core/Physics/v2/physicsEngineComponent';
+import { PhysicsRaycastResult } from '@babylonjs/core/Physics/physicsRaycastResult';
 import { HavokPlugin } from '@babylonjs/core/Physics/v2/Plugins/havokPlugin';
 import type { Scene } from '@babylonjs/core/scene';
 import { WORLD_CONFIG } from '../config/gameConstants';
@@ -14,9 +15,10 @@ import { resolveAssetUrl } from '../config/platform';
 
 export class PhysicsManager {
   private ready = false;
+  private plugin: HavokPlugin | null = null;
+  private readonly sharedRaycastResult = new PhysicsRaycastResult();
 
   public async initialize(scene: Scene): Promise<void> {
-    // Register both Physics V2 components so Vite tree-shaking cannot drop scene.enablePhysics
     RegisterJoinedPhysicsEngineComponent();
     RegisterPhysicsV2PhysicsEngineComponent();
 
@@ -50,7 +52,15 @@ export class PhysicsManager {
       );
     }
 
+    this.plugin = plugin;
     this.ready = true;
+  }
+
+  public raycast(from: Vector3, to: Vector3): PhysicsRaycastResult | null {
+    if (!this.plugin || !this.ready) return null;
+    this.sharedRaycastResult.reset();
+    this.plugin.raycast(from, to, this.sharedRaycastResult);
+    return this.sharedRaycastResult;
   }
 
   public isReady(): boolean {
