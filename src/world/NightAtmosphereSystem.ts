@@ -25,12 +25,16 @@ interface FlickerLamp {
   phaseOffset: number;
 }
 
+const EXTERIOR_FOG_COLOR = new Color3(0.085, 0.118, 0.172);
+const INTERIOR_FOG_COLOR = new Color3(0.02, 0.026, 0.036);
+
 export class NightAtmosphereSystem {
   private readonly scene: Scene;
   private skyDome: Mesh | null = null;
   private skyTexture: DynamicTexture | null = null;
   private moonMesh: Mesh | null = null;
   private moonHalo: Mesh | null = null;
+  private ambientSky!: HemisphericLight;
   private moonLight!: DirectionalLight;
   private playerRimLight: DirectionalLight | null = null;
   private shadowGenerator: ShadowGenerator | null = null;
@@ -38,6 +42,10 @@ export class NightAtmosphereSystem {
   private readonly flickerLamps: FlickerLamp[] = [];
   private pendingRefreezeMaterials: Material[] = [];
   private pendingRefreezeObserver: Observer<Scene> | null = null;
+
+  private exteriorFogDensity = 0.022;
+  private interiorBlend = 0;
+  private lightningFlash = 0;
   private elapsedSeconds = 0;
 
   constructor(scene: Scene) {
@@ -45,6 +53,7 @@ export class NightAtmosphereSystem {
   }
 
   public build(preset: GraphicsPreset): void {
+    this.exteriorFogDensity = preset.fogDensity;
     this.configureToneMappingAndFog(preset);
     this.createNightSkyDome(preset.skyTextureWidth);
     this.createFullMoonAndHalo();
@@ -53,8 +62,9 @@ export class NightAtmosphereSystem {
   }
 
   public applyGraphicsPreset(preset: GraphicsPreset): void {
-    this.scene.fogDensity = preset.fogDensity;
+    this.exteriorFogDensity = preset.fogDensity;
     this.rebuildShadowGenerator(preset);
+    this.syncLightingAndFog();
   }
 
   public addShadowCaster(mesh: AbstractMesh): void {
@@ -70,10 +80,6 @@ export class NightAtmosphereSystem {
     this.shadowGenerator?.removeShadowCaster(mesh, false);
   }
 
-  /**
-   * Configures a cool lunar rim light restricted strictly to the player character meshes
-   * so world geometry pays zero additional fragment lighting cost.
-   */
   public setPlayerRimTargets(meshes: AbstractMesh[]): void {
     if (meshes.length === 0) {
       if (this.playerRimLight) {
@@ -94,8 +100,45 @@ export class NightAtmosphereSystem {
     this.playerRimLight.setEnabled(true);
   }
 
-  public update(dt: number): void {
+  /**
+   * Unfreezes frozen scene materials for one frame whenever lights or shadow generators change.
+   */
+  public refreshFrozenMaterials(): void {
+    for (const mat of this.scene.materials) {
+      if (mat.isFrozen) {
+        if (!this.pendingRefreezeMaterials.includes(mat)) {
+          this.pendingRefreezeMaterials.push(mat);
+        }
+        mat.unfreeze();
+      }
+      mat.markAsDirty(Material.LightDirtyFlag);
+    }
+
+    if (this.pendingRefreezeMaterials.length > 0) {
+      if (this.pendingRefreezeObserver) {
+        this.scene.onAfterRenderObservable.remove(this.pendingRefreezeObserver);
+        this.pendingRefreezeObserver = null;
+      }
+
+      this.pendingRefreezeObserver = this.scene.onAfterRenderObservable.addOnce(() => {
+        for (const mat of this.pendingRefreezeMaterials) {
+          if (this.scene.materials.includes(mat) && !mat.isFrozen) {
+            mat.freeze();
+          }
+        }
+        this.pendingRefreezeMaterials = [];
+        this.pendingRefreezeObserver = null;
+      });
+    }
+  }
+
+  public update(dt: number, interiorBlend: number, lightningFlash: number): void {
     this.elapsedSeconds += dt;
+    this.interiorBlend = Math.max(0, Math.min(1, interiorBlend));
+    this.lightningFlash = Math.max(0, Math.min(1, lightningFlash));
+
+    this.syncLightingAndFog();
+
     for (const lamp of this.flickerLamps) {
       const wave =
         Math.sin(this.elapsedSeconds * 4.7 + lamp.phaseOffset) * 0.05 +
@@ -104,13 +147,36 @@ export class NightAtmosphereSystem {
     }
   }
 
+  private syncLightingAndFog(): void {
+    const b = this.interiorBlend;
+    const flashBoost = this.lightningFlash * (1 - b * 0.72);
+
+    // Smooth exterior moonlight -> dark claustrophobic house interior transition
+    if (this.ambientSky) {
+      this.ambientSky.intensity = (0.72 * (1 - b) + 0.15 * b) + flashBoost * 0.55;
+    }
+    if (this.moonLight) {
+      this.moonLight.intensity = (2.15 * (1 - b) + 0.24 * b) + flashBoost * 1.45;
+    }
+    if (this.playerRimLight) {
+      this.playerRimLight.intensity = 0.85 * (1 - b * 0.65);
+    }
+
+    Color3.LerpToRef(EXTERIOR_FOG_COLOR, INTERIOR_FOG_COLOR, b, this.scene.fogColor);
+    this.scene.fogDensity = this.exteriorFogDensity * (1 - b) + 0.042 * b;
+  }
+
   private configureToneMappingAndFog(preset: GraphicsPreset): void {
-    const fogColor = new Color3(0.085, 0.118, 0.172);
-    this.scene.clearColor = new Color4(fogColor.r, fogColor.g, fogColor.b, 1.0);
+    this.scene.clearColor = new Color4(
+      EXTERIOR_FOG_COLOR.r,
+      EXTERIOR_FOG_COLOR.g,
+      EXTERIOR_FOG_COLOR.b,
+      1.0,
+    );
     this.scene.ambientColor = new Color3(0.11, 0.145, 0.2);
 
     this.scene.fogMode = Scene.FOGMODE_EXP2;
-    this.scene.fogColor = fogColor;
+    this.scene.fogColor = EXTERIOR_FOG_COLOR.clone();
     this.scene.fogDensity = preset.fogDensity;
 
     const img = this.scene.imageProcessingConfiguration;
@@ -354,10 +420,10 @@ export class NightAtmosphereSystem {
   }
 
   private createMoonAndAmbientLighting(preset: GraphicsPreset): void {
-    const ambientSky = new HemisphericLight('nightSkyLight', new Vector3(0, 1, 0), this.scene);
-    ambientSky.intensity = 0.72;
-    ambientSky.diffuse = new Color3(0.46, 0.6, 0.82);
-    ambientSky.groundColor = new Color3(0.18, 0.22, 0.29);
+    this.ambientSky = new HemisphericLight('nightSkyLight', new Vector3(0, 1, 0), this.scene);
+    this.ambientSky.intensity = 0.72;
+    this.ambientSky.diffuse = new Color3(0.46, 0.6, 0.82);
+    this.ambientSky.groundColor = new Color3(0.18, 0.22, 0.29);
 
     const lightDirObj = computeMoonlightDirection(
       NIGHT_ATMOSPHERE_CONFIG.MOON_SKY_DIR_X,
@@ -371,7 +437,6 @@ export class NightAtmosphereSystem {
     this.moonLight.intensity = 2.15;
     this.moonLight.diffuse = new Color3(0.76, 0.86, 1.0);
     this.moonLight.specular = new Color3(0.65, 0.78, 0.96);
-    // Tightened depth range improves shadow precision on mobile 1024px shadow maps
     this.moonLight.shadowMinZ = 8;
     this.moonLight.shadowMaxZ = 95;
 
@@ -379,16 +444,6 @@ export class NightAtmosphereSystem {
   }
 
   private rebuildShadowGenerator(preset: GraphicsPreset): void {
-    // Unfreeze frozen shadow-receiving materials so they recompile shadow defines & bind the new map
-    for (const mat of this.scene.materials) {
-      if (mat.isFrozen) {
-        if (!this.pendingRefreezeMaterials.includes(mat)) {
-          this.pendingRefreezeMaterials.push(mat);
-        }
-        mat.unfreeze();
-      }
-    }
-
     if (this.shadowGenerator) {
       this.shadowGenerator.dispose();
       this.shadowGenerator = null;
@@ -396,7 +451,6 @@ export class NightAtmosphereSystem {
 
     if (preset.shadowsEnabled) {
       this.shadowGenerator = new ShadowGenerator(preset.shadowMapSize, this.moonLight);
-      // Tuned tightly to prevent foot-shadow detachment (peter-panning) without shadow acne
       this.shadowGenerator.bias = 0.00035;
       this.shadowGenerator.normalBias = 0.008;
       this.shadowGenerator.setDarkness(0.32);
@@ -411,26 +465,7 @@ export class NightAtmosphereSystem {
       }
     }
 
-    for (const mat of this.scene.materials) {
-      mat.markAsDirty(Material.LightDirtyFlag);
-    }
-
-    if (this.pendingRefreezeMaterials.length > 0) {
-      if (this.pendingRefreezeObserver) {
-        this.scene.onAfterRenderObservable.remove(this.pendingRefreezeObserver);
-        this.pendingRefreezeObserver = null;
-      }
-
-      this.pendingRefreezeObserver = this.scene.onAfterRenderObservable.addOnce(() => {
-        for (const mat of this.pendingRefreezeMaterials) {
-          if (this.scene.materials.includes(mat) && !mat.isFrozen) {
-            mat.freeze();
-          }
-        }
-        this.pendingRefreezeMaterials = [];
-        this.pendingRefreezeObserver = null;
-      });
-    }
+    this.refreshFrozenMaterials();
   }
 
   private createGameplayAccentLanterns(): void {
@@ -438,6 +473,7 @@ export class NightAtmosphereSystem {
     poleMat.albedoColor = new Color3(0.22, 0.2, 0.19);
     poleMat.roughness = 0.85;
     poleMat.metallic = 0.45;
+    poleMat.maxSimultaneousLights = 5;
     poleMat.freeze();
 
     const bulbMat = new StandardMaterial('warmLanternBulbMat', this.scene);
@@ -452,8 +488,9 @@ export class NightAtmosphereSystem {
       intensity: number,
       range: number,
       phaseOffset: number,
+      withPole: boolean,
     ): void => {
-      if (height > 0.5) {
+      if (withPole) {
         const pole = MeshBuilder.CreateCylinder(
           `${id}_pole`,
           { diameter: 0.12, height, tessellation: 8 },
@@ -467,7 +504,7 @@ export class NightAtmosphereSystem {
 
       const lanternBulb = MeshBuilder.CreateSphere(
         `${id}_bulb`,
-        { diameter: 0.26, segments: 8 },
+        { diameter: 0.24, segments: 8 },
         this.scene,
       );
       lanternBulb.position = new Vector3(basePos.x, basePos.y + height, basePos.z);
@@ -487,8 +524,11 @@ export class NightAtmosphereSystem {
       this.flickerLamps.push({ light: pointLight, baseIntensity: intensity, phaseOffset });
     };
 
-    createLamp('roadsideLamp', new Vector3(-4.6, 0, 2.2), 3.7, 3.2, 20, 0.4);
-    createLamp('housePorchLantern', new Vector3(7.7, 0, 11.2), 2.8, 2.8, 18, 2.1);
+    // 1. Roadside abandoned streetlamp illuminating the road & vehicles
+    createLamp('roadsideLamp', new Vector3(-4.6, 0, 2.2), 3.7, 3.2, 20, 0.4, true);
+
+    // 2. Hanging porch lantern right above the abandoned house front door
+    createLamp('housePorchLantern', new Vector3(7.45, 0, 12.25), 2.75, 2.9, 15, 2.1, false);
   }
 
   public dispose(): void {
