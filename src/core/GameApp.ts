@@ -99,6 +99,7 @@ export class GameApp {
       });
       this.worldManager = new WorldManager(this.scene);
       this.worldManager.build(preset);
+      this.worldManager.setLightningEnabled(this.settings.lightningEnabled);
 
       this.bus.emit('loading:progress', {
         percent: 82,
@@ -162,6 +163,7 @@ export class GameApp {
         this.engineManager.setAdaptiveMultiplier(1.0);
       }
 
+      this.worldManager?.setLightningEnabled(nextSettings.lightningEnabled);
       this.touchControls?.setVisible(nextSettings.showTouchControls);
     });
 
