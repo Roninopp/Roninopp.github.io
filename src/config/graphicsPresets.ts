@@ -12,6 +12,7 @@ export interface GraphicsPreset {
   softShadows: boolean;
   fogDensity: number;
   maxTreeInstances: number;
+  skyTextureWidth: 1024 | 2048;
   antialias: boolean;
 }
 
@@ -24,8 +25,9 @@ export const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsPreset> = {
     shadowsEnabled: true,
     shadowMapSize: 512,
     softShadows: false,
-    fogDensity: 0.024,
+    fogDensity: 0.0145,
     maxTreeInstances: 110,
+    skyTextureWidth: 1024,
     antialias: false,
   },
   medium: {
@@ -36,8 +38,9 @@ export const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsPreset> = {
     shadowsEnabled: true,
     shadowMapSize: 1024,
     softShadows: true,
-    fogDensity: 0.02,
+    fogDensity: 0.0125,
     maxTreeInstances: 180,
+    skyTextureWidth: 1024,
     antialias: true,
   },
   high: {
@@ -48,8 +51,9 @@ export const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsPreset> = {
     shadowsEnabled: true,
     shadowMapSize: 2048,
     softShadows: true,
-    fogDensity: 0.018,
+    fogDensity: 0.011,
     maxTreeInstances: 260,
+    skyTextureWidth: 2048,
     antialias: true,
   },
 };
@@ -68,4 +72,22 @@ export function computeHardwareScalingLevel(
   const clampedDpr = Math.min(safeDpr, preset.maxPixelRatio);
   const effectivePixelRatio = Math.max(0.5, clampedDpr * preset.resolutionScale * safeAdaptive);
   return Number((1 / effectivePixelRatio).toFixed(4));
+}
+
+/**
+ * Computes a normalized downward directional moonlight vector matching the visible moon's azimuth
+ * while keeping shadow elevation steep enough (~42 deg) for clean mobile shadow maps.
+ */
+export function computeMoonlightDirection(
+  moonDirX: number,
+  moonDirY: number,
+  moonDirZ: number,
+): { x: number; y: number; z: number } {
+  const elevatedY = Math.max(moonDirY, 0.66);
+  const len = Math.hypot(moonDirX, elevatedY, moonDirZ) || 1;
+  return {
+    x: -moonDirX / len,
+    y: -elevatedY / len,
+    z: -moonDirZ / len,
+  };
 }
