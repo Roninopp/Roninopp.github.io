@@ -34,6 +34,7 @@ export class PlayerController {
   private isGrounded = true;
   private isCrouching = false;
   private verticalVelocity = 0;
+  private lastHorizontalSpeed = 0;
   private coyoteTimer = 0;
   private jumpBufferTimer = 0;
   private peakFallSpeed = 0;
@@ -89,7 +90,12 @@ export class PlayerController {
     this.syncVisualPosition();
   }
 
-  public update(dt: number, input: PlayerInputState, cameraYaw: number): void {
+  public update(
+    dt: number,
+    input: PlayerInputState,
+    cameraYaw: number,
+    faceCameraForward = false,
+  ): void {
     const safeDt = Math.min(Math.max(dt, 0.0001), WORLD_CONFIG.MAX_DELTA_SECONDS);
 
     if (this.vitals.isDead()) {
@@ -126,9 +132,9 @@ export class PlayerController {
     const { speed, isSprinting, isWalking } = selectMovementSpeed({
       moveMagnitude: input.moveMagnitude,
       isCrouching: this.isCrouching,
-      wantsSprint: input.wantsSprint,
+      wantsSprint: input.wantsSprint && !faceCameraForward,
       canSprint: this.vitals.canSprint(),
-      forceWalk: input.forceWalk,
+      forceWalk: input.forceWalk || input.wantsAim,
     });
 
     const moveDir = computeCameraRelativeDirection(input.moveX, input.moveY, cameraYaw);
@@ -178,10 +184,13 @@ export class PlayerController {
     this.syncFeetPosition();
 
     const horizSpeed = Math.hypot(this.currentVelocity.x, this.currentVelocity.z);
+    this.lastHorizontalSpeed = horizSpeed;
     const isMoving = horizSpeed > 0.2;
     this.vitals.update(safeDt, isSprinting && this.isGrounded, isMoving);
 
-    if (input.moveMagnitude > 0.08) {
+    if (faceCameraForward) {
+      this.avatar.setFacingYaw(cameraYaw, safeDt);
+    } else if (input.moveMagnitude > 0.08) {
       const facingYaw = Math.atan2(moveDir.x, moveDir.z);
       this.avatar.setFacingYaw(facingYaw, safeDt);
     }
@@ -203,6 +212,10 @@ export class PlayerController {
     return this.feetPosition;
   }
 
+  public getHorizontalSpeed(): number {
+    return this.lastHorizontalSpeed;
+  }
+
   public getLocomotionState(): PlayerLocomotionState {
     return this.currentState;
   }
@@ -219,6 +232,7 @@ export class PlayerController {
     this.controller.setVelocity(ZERO_VECTOR);
     this.currentVelocity.set(0, 0, 0);
     this.verticalVelocity = 0;
+    this.lastHorizontalSpeed = 0;
     this.peakFallSpeed = 0;
     this.syncFeetPosition();
     this.syncVisualPosition();
