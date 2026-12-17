@@ -1,6 +1,7 @@
 import { isMobileDevice } from '../config/platform';
 import type { InputManager } from '../player/InputManager';
 import type { InteractPromptPayload } from '../types/events';
+import type { WeaponHudSnapshot } from '../weapons/weaponTypes';
 
 function requireEl<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -20,6 +21,10 @@ export class TouchControlsUI {
   private readonly btnSprint = requireEl<HTMLButtonElement>('btn-touch-sprint');
   private readonly btnCrouch = requireEl<HTMLButtonElement>('btn-touch-crouch');
   private readonly btnFlashlight = requireEl<HTMLButtonElement>('btn-touch-flashlight');
+  private readonly btnAttack = requireEl<HTMLButtonElement>('btn-touch-attack');
+  private readonly btnAim = requireEl<HTMLButtonElement>('btn-touch-aim');
+  private readonly btnReload = requireEl<HTMLButtonElement>('btn-touch-reload');
+  private readonly btnSwap = requireEl<HTMLButtonElement>('btn-touch-swap');
   private readonly btnInteract = requireEl<HTMLButtonElement>('btn-interact');
 
   private readonly rotateOverlay = requireEl<HTMLDivElement>('rotate-overlay');
@@ -60,11 +65,21 @@ export class TouchControlsUI {
     isCrouching: boolean,
     isSprintExhausted: boolean,
     flashlightOn: boolean,
+    weapon: WeaponHudSnapshot,
   ): void {
     this.btnSprint.classList.toggle('active', this.input.getTouchSprint());
     this.btnSprint.classList.toggle('exhausted', isSprintExhausted);
     this.btnCrouch.classList.toggle('active', isCrouching);
     this.btnFlashlight.classList.toggle('active', flashlightOn);
+
+    // Combat button states adapt cleanly to Knife vs 9mm Pistol
+    this.btnAttack.textContent = weapon.isMelee ? 'SLASH' : 'FIRE';
+    this.btnAim.classList.toggle('hidden', weapon.isMelee);
+    this.btnAim.classList.toggle('active', weapon.isAiming);
+    this.btnReload.classList.toggle('hidden', weapon.isMelee);
+    this.btnReload.classList.toggle('active', weapon.isReloading);
+    this.btnSwap.classList.toggle('hidden', !weapon.hasPistol);
+    this.btnSwap.textContent = weapon.isMelee ? 'PISTOL' : 'KNIFE';
   }
 
   public setInteractPrompt(prompt: InteractPromptPayload | null): void {
@@ -205,6 +220,33 @@ export class TouchControlsUI {
       e.preventDefault();
       e.stopPropagation();
       this.input.queueFlashlightToggle();
+    });
+
+    this.btnAttack.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.input.queueAttack();
+    });
+
+    this.btnAim.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const next = !this.input.getTouchAim();
+      this.input.setTouchAim(next);
+      this.btnAim.classList.toggle('active', next);
+    });
+
+    this.btnReload.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.input.queueReload();
+    });
+
+    this.btnSwap.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.input.setTouchAim(false);
+      this.input.queueSwapWeapon();
     });
 
     this.btnInteract.addEventListener('pointerdown', (e) => {
