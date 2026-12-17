@@ -1,8 +1,13 @@
 import HavokPhysics from '@babylonjs/havok';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Logger } from '@babylonjs/core/Misc/logger';
-import { HavokPlugin } from '@babylonjs/core/Physics/v2/Plugins/havokPlugin';
+import {
+  RegisterJoinedPhysicsEngineComponent,
+  RegisterPhysicsV2PhysicsEngineComponent,
+} from '@babylonjs/core/pure';
+import '@babylonjs/core/Physics/joinedPhysicsEngineComponent';
 import '@babylonjs/core/Physics/v2/physicsEngineComponent';
+import { HavokPlugin } from '@babylonjs/core/Physics/v2/Plugins/havokPlugin';
 import type { Scene } from '@babylonjs/core/scene';
 import { WORLD_CONFIG } from '../config/gameConstants';
 import { resolveAssetUrl } from '../config/platform';
@@ -11,6 +16,10 @@ export class PhysicsManager {
   private ready = false;
 
   public async initialize(scene: Scene): Promise<void> {
+    // Register both Physics V2 components so Vite tree-shaking cannot drop scene.enablePhysics
+    RegisterJoinedPhysicsEngineComponent();
+    RegisterPhysicsV2PhysicsEngineComponent();
+
     const wasmUrl = resolveAssetUrl('havok/HavokPhysics.wasm');
 
     const probe = await fetch(wasmUrl, { method: 'HEAD' }).catch(() => null);
@@ -29,12 +38,15 @@ export class PhysicsManager {
 
     Logger.ClearLogCache();
     const enabled = scene.enablePhysics(new Vector3(0, WORLD_CONFIG.GRAVITY_Y, 0), plugin);
-    if (!enabled) {
+    const engine = scene.getPhysicsEngine();
+
+    if (!enabled || !engine) {
       const detail = Logger.LogCache.trim();
+      const diag = `enabled=${String(enabled)}, hasEngine=${Boolean(engine)}, pluginVer=${plugin.getPluginVersion()}`;
       throw new Error(
         detail
-          ? `Babylon.js failed to attach HavokPlugin: ${detail}`
-          : 'Babylon.js failed to attach HavokPlugin to the active scene.',
+          ? `Babylon.js failed to attach HavokPlugin (${diag}): ${detail}`
+          : `Babylon.js failed to attach HavokPlugin (${diag}).`,
       );
     }
 
