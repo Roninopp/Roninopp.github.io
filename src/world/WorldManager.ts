@@ -2,11 +2,14 @@ import { Scene } from '@babylonjs/core/scene';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { PhysicsAggregate } from '@babylonjs/core/Physics/v2/physicsAggregate';
-import { PhysicsShapeType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugin';
+import { PhysicsBody } from '@babylonjs/core/Physics/v2/physicsBody';
+import { PhysicsShapeContainer, PhysicsShapeCylinder } from '@babylonjs/core/Physics/v2/physicsShape';
+import { PhysicsMotionType, PhysicsShapeType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugin';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
@@ -22,6 +25,10 @@ export class WorldManager {
   private readonly testCrates: Array<{ mesh: Mesh; aggregate: PhysicsAggregate }> = [];
   private trunkMesh: Mesh | null = null;
   private canopyMesh: Mesh | null = null;
+  private treeColliderNode: TransformNode | null = null;
+  private treeColliderBody: PhysicsBody | null = null;
+  private treeColliderContainer: PhysicsShapeContainer | null = null;
+  private treeTrunkShape: PhysicsShapeCylinder | null = null;
   private crateMaterial!: PBRMaterial;
 
   constructor(scene: Scene) {
@@ -50,6 +57,11 @@ export class WorldManager {
     for (const mesh of meshes) {
       this.atmosphere.addShadowCaster(mesh);
     }
+  }
+
+  public registerPlayerAvatar(meshes: AbstractMesh[]): void {
+    this.registerShadowCasters(meshes);
+    this.atmosphere.setPlayerRimTargets(meshes);
   }
 
   public spawnPhysicsTestCrate(): void {
@@ -92,7 +104,6 @@ export class WorldManager {
   private createGroundAndRoad(): void {
     const size = WORLD_CONFIG.SIZE_METERS;
 
-    // Procedural tileable forest earth texture (temporary until Phase 3 Poly Haven CC0 PBR packs)
     const groundTex = this.createWeatheredGroundTexture();
     const groundMat = new PBRMaterial('groundNightPbrMat', this.scene);
     groundMat.albedoTexture = groundTex;
@@ -117,7 +128,6 @@ export class WorldManager {
       this.scene,
     );
 
-    // Cracked damp night asphalt road with faded center stripes (catches subtle moonlight sheen)
     const roadTex = this.createAsphaltRoadTexture();
     const roadMat = new PBRMaterial('roadNightPbrMat', this.scene);
     roadMat.albedoTexture = roadTex;
@@ -178,7 +188,6 @@ export class WorldManager {
     ctx.fillStyle = '#2a2e35';
     ctx.fillRect(0, 0, 256, 512);
 
-    // Worn road shoulder edges
     ctx.fillStyle = 'rgba(34, 42, 32, 0.55)';
     ctx.fillRect(0, 0, 14, 512);
     ctx.fillRect(242, 0, 14, 512);
@@ -197,7 +206,6 @@ export class WorldManager {
       ctx.fillRect(x, y, s, s);
     }
 
-    // Faded center dashed road divider line
     ctx.fillStyle = 'rgba(196, 174, 112, 0.52)';
     ctx.fillRect(124, 48, 8, 148);
     ctx.fillRect(124, 304, 8, 148);
@@ -285,6 +293,8 @@ export class WorldManager {
     this.canopyMesh.material = canopyMat;
     this.canopyMesh.receiveShadows = true;
 
+    this.treeColliderNode = new TransformNode('forestTrunkCollidersRoot', this.scene);
+
     this.rebuildForestCount(treeCount);
   }
 
@@ -294,6 +304,18 @@ export class WorldManager {
     const trunkMatrices = new Float32Array(treeCount * 16);
     const canopyMatrices = new Float32Array(treeCount * 16);
     const half = WORLD_CONFIG.HALF_SIZE_METERS - 4;
+
+    this.disposeForestColliders();
+
+    const trunkShape = new PhysicsShapeCylinder(
+      new Vector3(0, -2.25, 0),
+      new Vector3(0, 2.25, 0),
+      0.21,
+      this.scene,
+    );
+    trunkShape.material = { friction: 0.6, restitution: 0.05 };
+    const colliderContainer = new PhysicsShapeContainer(this.scene);
+    const identityQuat = Quaternion.Identity();
 
     let seed = 1337;
     const rand = (): number => {
@@ -315,20 +337,16 @@ export class WorldManager {
       const scale = 0.8 + rand() * 0.7;
       const rotY = rand() * Math.PI * 2;
       const rotation = Quaternion.RotationYawPitchRoll(rotY, 0, 0);
+      const scaleVec = new Vector3(scale, scale, scale);
+      const trunkCenter = new Vector3(x, 2.25 * scale, z);
 
-      const trunkMatrix = Matrix.Compose(
-        new Vector3(scale, scale, scale),
-        rotation,
-        new Vector3(x, 2.25 * scale, z),
-      );
+      const trunkMatrix = Matrix.Compose(scaleVec, rotation, trunkCenter);
       trunkMatrix.copyToArray(trunkMatrices, placed * 16);
 
-      const canopyMatrix = Matrix.Compose(
-        new Vector3(scale, scale, scale),
-        rotation,
-        new Vector3(x, 5.8 * scale, z),
-      );
+      const canopyMatrix = Matrix.Compose(scaleVec, rotation, new Vector3(x, 5.8 * scale, z));
       canopyMatrix.copyToArray(canopyMatrices, placed * 16);
+
+      colliderContainer.addChild(trunkShape, trunkCenter, identityQuat, scaleVec);
 
       placed++;
     }
@@ -340,9 +358,37 @@ export class WorldManager {
       16,
       true,
     );
+
+    if (this.treeColliderNode && placed > 0) {
+      const body = new PhysicsBody(
+        this.treeColliderNode,
+        PhysicsMotionType.STATIC,
+        false,
+        this.scene,
+      );
+      body.shape = colliderContainer;
+      this.treeTrunkShape = trunkShape;
+      this.treeColliderContainer = colliderContainer;
+      this.treeColliderBody = body;
+    } else {
+      colliderContainer.dispose();
+      trunkShape.dispose();
+    }
+  }
+
+  private disposeForestColliders(): void {
+    this.treeColliderBody?.dispose();
+    this.treeColliderBody = null;
+    this.treeColliderContainer?.dispose();
+    this.treeColliderContainer = null;
+    this.treeTrunkShape?.dispose();
+    this.treeTrunkShape = null;
   }
 
   public dispose(): void {
+    this.disposeForestColliders();
+    this.treeColliderNode?.dispose();
+    this.treeColliderNode = null;
     for (const item of this.testCrates) {
       item.aggregate.dispose();
       item.mesh.dispose();
