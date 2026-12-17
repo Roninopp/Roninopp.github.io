@@ -8,21 +8,41 @@
     />
     <meta name="theme-color" content="#080a0e" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <title>Deadfall — Phase 1 Technical Foundation</title>
+    <title>Deadfall — Phase 2 Third-Person Controller</title>
   </head>
   <body>
     <canvas id="render-canvas" aria-label="3D Game Viewport"></canvas>
 
+    <!-- Landscape Orientation Prompt (Mobile Portrait) -->
+    <div id="rotate-overlay" class="overlay rotate-overlay" role="dialog" aria-label="Rotate Device">
+      <div class="panel rotate-panel">
+        <div class="rotate-icon" aria-hidden="true">📱 ↻</div>
+        <p class="eyebrow">BEST EXPERIENCE IN LANDSCAPE</p>
+        <h2>Rotate Your Phone</h2>
+        <p class="status-text">
+          Turn your device sideways for comfortable dual-thumb movement, camera look, and combat controls.
+        </p>
+        <div class="button-stack">
+          <button id="btn-lock-landscape" class="btn primary" type="button">
+            Fullscreen &amp; Lock Landscape
+          </button>
+          <button id="btn-continue-portrait" class="btn ghost" type="button">
+            Continue in Portrait
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- Loading Overlay -->
     <div id="loading-overlay" class="overlay visible" role="status" aria-live="polite">
       <div class="panel loading-panel">
-        <p class="eyebrow">PHASE 1 — TECHNICAL BUILD</p>
+        <p class="eyebrow">PHASE 2 — CHARACTER &amp; TOUCH CONTROLS</p>
         <h1>DEADFALL</h1>
         <p id="loading-status" class="status-text">Initializing engine…</p>
         <div class="progress-track">
           <div id="loading-bar" class="progress-fill" style="width: 8%"></div>
         </div>
-        <p class="hint-text">WebGL2 + Havok Physics V2 (WASM)</p>
+        <p class="hint-text">Babylon.js + Havok Physics V2 (WASM)</p>
       </div>
     </div>
 
@@ -39,7 +59,7 @@
       </div>
     </div>
 
-    <!-- Minimal Phase 1 HUD -->
+    <!-- Top HUD -->
     <header id="hud-top" class="hud-top hidden">
       <div id="diag-panel" class="diag-card">
         <div><span>FPS</span><strong id="stat-fps">--</strong></div>
@@ -47,6 +67,7 @@
         <div><span>TRIS</span><strong id="stat-tris">--</strong></div>
         <div><span>SCALE</span><strong id="stat-scale">--</strong></div>
         <div><span>HAVOK</span><strong id="stat-havok">INIT</strong></div>
+        <div><span>MODEL</span><strong id="stat-model">--</strong></div>
       </div>
 
       <div class="hud-actions">
@@ -56,17 +77,53 @@
       </div>
     </header>
 
-    <footer id="hud-bottom" class="hud-bottom hidden">
-      <div class="touch-hint">
-        Drag to orbit third-person camera • Pinch / scroll to zoom • Greybox 150m × 150m test sector
+    <!-- Player Vitals HUD -->
+    <section id="vitals-panel" class="vitals-card hidden" aria-label="Player Vitals">
+      <div class="vital-row">
+        <span class="vital-label">HP</span>
+        <div class="vital-track">
+          <div id="health-bar-fill" class="vital-fill health" style="width: 100%"></div>
+        </div>
+        <span id="health-value" class="vital-num">100</span>
       </div>
-    </footer>
+      <div class="vital-row">
+        <span class="vital-label">ST</span>
+        <div class="vital-track">
+          <div id="stamina-bar-fill" class="vital-fill stamina" style="width: 100%"></div>
+        </div>
+        <span id="stamina-value" class="vital-num">100</span>
+      </div>
+      <div class="stance-row">
+        <span id="stance-badge" class="stance-badge">IDLE</span>
+        <span class="desktop-hint">WASD Move • Shift Sprint • C Crouch • Space Jump</span>
+      </div>
+    </section>
+
+    <!-- Multi-Touch Mobile Controls Layer -->
+    <div id="touch-controls" class="touch-controls hidden" aria-label="Touch Game Controls">
+      <!-- Right-side full-height look & pinch zone (never overlaps left joystick) -->
+      <div id="camera-look-zone" class="camera-look-zone" aria-label="Camera Look Pad"></div>
+
+      <!-- Left virtual joystick -->
+      <div id="joystick-zone" class="joystick-zone" aria-label="Movement Joystick">
+        <div id="joystick-base" class="joystick-base">
+          <div id="joystick-knob" class="joystick-knob"></div>
+        </div>
+      </div>
+
+      <!-- Right ergonomic thumb action buttons -->
+      <div class="action-cluster">
+        <button id="btn-touch-sprint" class="touch-btn" type="button">SPRINT</button>
+        <button id="btn-touch-crouch" class="touch-btn" type="button">CROUCH</button>
+        <button id="btn-touch-jump" class="touch-btn jump" type="button">JUMP</button>
+      </div>
+    </div>
 
     <!-- Settings Modal -->
     <div id="settings-modal" class="overlay" aria-hidden="true">
       <div class="panel settings-panel">
         <div class="modal-header">
-          <h2>Graphics &amp; System Settings</h2>
+          <h2>Graphics &amp; Controls</h2>
           <button id="btn-close-settings" class="btn ghost" type="button" aria-label="Close">✕</button>
         </div>
 
@@ -90,9 +147,17 @@
         <div class="setting-group toggle-row">
           <div>
             <label for="toggle-diagnostics">Show Performance Overlay</label>
-            <small>FPS, draw calls, triangles, and Havok status</small>
+            <small>FPS, draw calls, triangles, Havok, and character model status</small>
           </div>
           <input id="toggle-diagnostics" type="checkbox" checked />
+        </div>
+
+        <div class="setting-group toggle-row">
+          <div>
+            <label for="toggle-touch-controls">Show On-Screen Touch Controls</label>
+            <small>Virtual joystick, look pad, and Sprint/Crouch/Jump buttons</small>
+          </div>
+          <input id="toggle-touch-controls" type="checkbox" checked />
         </div>
 
         <div class="button-row">
