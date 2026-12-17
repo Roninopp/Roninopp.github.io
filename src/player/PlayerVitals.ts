@@ -17,12 +17,17 @@ export class PlayerVitals {
 
   public consumeJumpStamina(): boolean {
     if (!this.canJump()) return false;
-    this.stamina = Math.max(0, this.stamina - PLAYER_CONFIG.JUMP_STAMINA_COST);
+    this.drainStamina(PLAYER_CONFIG.JUMP_STAMINA_COST);
+    return true;
+  }
+
+  public drainStamina(amount: number): void {
+    if (amount <= 0 || this.isDead()) return;
+    this.stamina = Math.max(0, this.stamina - amount);
     this.staminaRegenDelayTimer = PLAYER_CONFIG.STAMINA_REGEN_DELAY_SECONDS;
     if (this.stamina <= 0) {
       this.sprintExhausted = true;
     }
-    return true;
   }
 
   public update(dt: number, isSprinting: boolean, isMoving: boolean): void {
