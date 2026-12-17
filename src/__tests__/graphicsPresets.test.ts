@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { computeHardwareScalingLevel, GRAPHICS_PRESETS } from '../config/graphicsPresets';
+import {
+  computeHardwareScalingLevel,
+  computeMoonlightDirection,
+  GRAPHICS_PRESETS,
+} from '../config/graphicsPresets';
 
 describe('computeHardwareScalingLevel', () => {
   it('clamps high AMOLED devicePixelRatio on Vivo T4 5G Medium preset', () => {
-    // dpr=3 clamped to 1.5 * 0.85 = 1.275 -> level = 1 / 1.275 = 0.7843
     const level = computeHardwareScalingLevel(3.0, GRAPHICS_PRESETS.medium, 1.0);
     expect(level).toBeCloseTo(0.7843, 3);
   });
@@ -12,5 +15,13 @@ describe('computeHardwareScalingLevel', () => {
     const normal = computeHardwareScalingLevel(2.5, GRAPHICS_PRESETS.medium, 1.0);
     const reduced = computeHardwareScalingLevel(2.5, GRAPHICS_PRESETS.medium, 0.75);
     expect(reduced).toBeGreaterThan(normal);
+  });
+
+  it('computes a normalized downward moonlight vector aligned with the moon azimuth', () => {
+    const dir = computeMoonlightDirection(0.26, 0.34, 0.9);
+    expect(dir.y).toBeLessThan(-0.5);
+    expect(dir.x).toBeLessThan(0);
+    expect(dir.z).toBeLessThan(0);
+    expect(Math.hypot(dir.x, dir.y, dir.z)).toBeCloseTo(1.0, 5);
   });
 });
