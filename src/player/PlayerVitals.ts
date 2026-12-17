@@ -37,16 +37,21 @@ export class PlayerVitals {
       return;
     }
 
+    let regenDt = dt;
     if (this.staminaRegenDelayTimer > 0) {
-      this.staminaRegenDelayTimer = Math.max(0, this.staminaRegenDelayTimer - dt);
-      return;
+      if (regenDt <= this.staminaRegenDelayTimer) {
+        this.staminaRegenDelayTimer -= regenDt;
+        return;
+      }
+      regenDt -= this.staminaRegenDelayTimer;
+      this.staminaRegenDelayTimer = 0;
     }
 
-    if (this.stamina < PLAYER_CONFIG.MAX_STAMINA) {
+    if (this.stamina < PLAYER_CONFIG.MAX_STAMINA && regenDt > 0) {
       const rate = isMoving
         ? PLAYER_CONFIG.STAMINA_REGEN_MOVING_PER_SEC
         : PLAYER_CONFIG.STAMINA_REGEN_IDLE_PER_SEC;
-      this.stamina = Math.min(PLAYER_CONFIG.MAX_STAMINA, this.stamina + rate * dt);
+      this.stamina = Math.min(PLAYER_CONFIG.MAX_STAMINA, this.stamina + rate * regenDt);
       if (this.sprintExhausted && this.stamina >= PLAYER_CONFIG.SPRINT_RECOVERY_THRESHOLD) {
         this.sprintExhausted = false;
       }
