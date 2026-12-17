@@ -7,6 +7,7 @@ import type {
   PlayerVitalsSnapshot,
   UserSettings,
 } from '../types/events';
+import type { WeaponHudSnapshot } from '../weapons/weaponTypes';
 import type { ISaveRepository } from './SaveRepository';
 
 function requireEl<T extends HTMLElement>(id: string): T {
@@ -58,12 +59,24 @@ export class HudController {
   private readonly stanceBadge = requireEl<HTMLSpanElement>('stance-badge');
   private readonly zoneBadge = requireEl<HTMLSpanElement>('zone-badge');
 
+  private readonly combatReticle = requireEl<HTMLDivElement>('combat-reticle');
+  private readonly hitMarker = requireEl<HTMLDivElement>('hit-marker');
+  private readonly weaponPanel = requireEl<HTMLDivElement>('weapon-panel');
+  private readonly weaponName = requireEl<HTMLSpanElement>('weapon-name');
+  private readonly weaponAmmo = requireEl<HTMLSpanElement>('weapon-ammo');
+  private readonly reloadTrack = requireEl<HTMLDivElement>('reload-track');
+  private readonly reloadBar = requireEl<HTMLDivElement>('reload-bar');
+  private readonly pickupToast = requireEl<HTMLDivElement>('pickup-toast');
+
   private readonly settingsModal = requireEl<HTMLDivElement>('settings-modal');
   private readonly selectQuality = requireEl<HTMLSelectElement>('select-quality');
   private readonly toggleAdaptive = requireEl<HTMLInputElement>('toggle-adaptive');
   private readonly toggleDiagnostics = requireEl<HTMLInputElement>('toggle-diagnostics');
   private readonly toggleTouchControls = requireEl<HTMLInputElement>('toggle-touch-controls');
   private readonly toggleLightning = requireEl<HTMLInputElement>('toggle-lightning');
+
+  private hitMarkerTimer: number | null = null;
+  private toastTimer: number | null = null;
 
   constructor(bus: EventBus<GameEventMap>, saveRepo: ISaveRepository, initialSettings: UserSettings) {
     this.bus = bus;
@@ -137,6 +150,8 @@ export class HudController {
       this.loadingOverlay.classList.remove('visible');
       this.hudTop.classList.remove('hidden');
       this.vitalsPanel.classList.remove('hidden');
+      this.weaponPanel.classList.remove('hidden');
+      this.combatReticle.classList.remove('hidden');
       this.diagPanel.classList.toggle('hidden', !this.currentSettings.showDiagnostics);
     });
 
@@ -164,6 +179,64 @@ export class HudController {
       this.zoneBadge.textContent = zone;
       this.zoneBadge.classList.toggle('interior', zone === 'ABANDONED HOUSE');
     });
+
+    this.bus.on('combat:weapon', (weapon) => {
+      this.renderWeaponHud(weapon);
+    });
+
+    this.bus.on('combat:hit', ({ killed }) => {
+      this.flashHitMarker(killed);
+    });
+
+    this.bus.on('combat:toast', ({ message }) => {
+      this.showToast(message);
+    });
+  }
+
+  private renderWeaponHud(w: WeaponHudSnapshot): void {
+    this.weaponName.textContent = w.weaponName;
+    if (w.isMelee) {
+      this.weaponAmmo.textContent = 'MELEE';
+      this.reloadTrack.classList.add('hidden');
+    } else if (w.isReloading) {
+      this.weaponAmmo.textContent = 'RELOADING…';
+      this.reloadTrack.classList.remove('hidden');
+      this.reloadBar.style.width = `${Math.round(w.reloadProgress * 100)}%`;
+    } else {
+      this.weaponAmmo.textContent = `${w.ammoInMag} / ${w.reserveAmmo}`;
+      this.reloadTrack.classList.add('hidden');
+    }
+
+    this.combatReticle.classList.toggle('melee', w.isMelee);
+    this.combatReticle.classList.toggle('aiming', w.isAiming);
+    const spreadPx = Math.round(6 + w.spreadNormalized * 16);
+    this.combatReticle.style.setProperty('--reticle-gap', `${spreadPx}px`);
+  }
+
+  private flashHitMarker(killed: boolean): void {
+    this.hitMarker.classList.remove('hidden', 'kill');
+    if (killed) {
+      this.hitMarker.classList.add('kill');
+    }
+    if (this.hitMarkerTimer !== null) {
+      window.clearTimeout(this.hitMarkerTimer);
+    }
+    this.hitMarkerTimer = window.setTimeout(() => {
+      this.hitMarker.classList.add('hidden');
+      this.hitMarkerTimer = null;
+    }, killed ? 220 : 120);
+  }
+
+  private showToast(message: string): void {
+    this.pickupToast.textContent = message;
+    this.pickupToast.classList.remove('hidden');
+    if (this.toastTimer !== null) {
+      window.clearTimeout(this.toastTimer);
+    }
+    this.toastTimer = window.setTimeout(() => {
+      this.pickupToast.classList.add('hidden');
+      this.toastTimer = null;
+    }, 3200);
   }
 
   private updateSetting(patch: Partial<UserSettings>): void {
