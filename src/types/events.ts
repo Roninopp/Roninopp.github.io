@@ -24,6 +24,7 @@ export interface UserSettings {
   adaptiveResolution: boolean;
   showDiagnostics: boolean;
   showTouchControls: boolean;
+  lightningEnabled: boolean;
 }
 
 export interface PlayerVitalsSnapshot {
