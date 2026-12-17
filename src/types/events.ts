@@ -10,7 +10,7 @@ export type PlayerLocomotionState =
   | 'jump'
   | 'fall';
 
-export type CharacterAssetMode = 'glb' | 'fallback-rig';
+export type CharacterAssetMode = 'glb-local' | 'glb-soldier' | 'fallback-rig';
 
 export interface UserSettings {
   graphicsQuality: GraphicsQuality;
