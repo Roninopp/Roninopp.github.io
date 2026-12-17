@@ -8,8 +8,30 @@ export const WORLD_CONFIG = {
   MAX_DELTA_SECONDS: 0.05,
 } as const;
 
+export const NIGHT_ATMOSPHERE_CONFIG = {
+  /** Visible full moon placement in the front-right upper sky (frames road & abandoned house). */
+  MOON_SKY_DIR_X: 0.26,
+  MOON_SKY_DIR_Y: 0.34,
+  MOON_SKY_DIR_Z: 0.9,
+  MOON_DISTANCE: 145,
+  MOON_DIAMETER: 24,
+  /** Calibrated for normal (~50%) phone brightness on AMOLED displays without washing out horror tone. */
+  MOBILE_EXPOSURE: 1.28,
+  MOBILE_CONTRAST: 1.12,
+  VIGNETTE_WEIGHT: 1.5,
+} as const;
+
 export const PLAYER_CONFIG = {
+  /** Self-hosted primary character path (upload CC0 Quaternius or Mixamo GLB here). */
   CHARACTER_GLB_PATH: 'assets/models/survivor.glb',
+  /**
+   * Verified realistic rigged human fallback (Soldier.glb, 2.06 MB, Adobe Mixamo via Three.js examples).
+   * Used automatically until public/assets/models/survivor.glb is committed locally.
+   */
+  CHARACTER_REMOTE_FALLBACK_URLS: [
+    'https://cdn.jsdelivr.net/gh/mrdoob/three.js@dev/examples/models/gltf/Soldier.glb',
+    'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Soldier.glb',
+  ] as readonly string[],
   STANDING_HEIGHT: 1.76,
   CROUCH_HEIGHT: 1.16,
   CAPSULE_RADIUS: 0.36,
