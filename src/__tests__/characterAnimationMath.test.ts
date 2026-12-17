@@ -55,11 +55,15 @@ describe('characterAnimationMath', () => {
     expect(computeAnimationSpeedRatio('jump', 4.0, true)).toBe(1.0);
   });
 
-  it('applies crouch posture fallback only when native crouch clip is absent', () => {
+  it('lowers crouch posture via feet-anchored scaleY without sinking yOffset below ground', () => {
     const fallbackCrouch = computePostureOffsets('crouchWalk', false, false);
-    expect(fallbackCrouch.yOffset).toBeLessThan(0);
+    expect(fallbackCrouch.yOffset).toBe(0);
+    expect(fallbackCrouch.scaleY).toBeLessThan(0.85);
+    expect(fallbackCrouch.scaleY).toBeGreaterThan(0.6);
 
     const nativeCrouch = computePostureOffsets('crouchWalk', true, true);
     expect(nativeCrouch.yOffset).toBe(0);
+    expect(nativeCrouch.scaleY).toBe(1.0);
   });
 });
+
