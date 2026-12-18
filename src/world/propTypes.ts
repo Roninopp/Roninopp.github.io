@@ -60,6 +60,8 @@ export interface PropPlacement {
   treeClearRadius: number;
   /** True for flickering streetlamp fixtures registered in the pooled lamp system. */
   registerLampLight?: boolean;
+  /** True for dynamic driveable vehicles (wrecks leave this false and stay static). */
+  driveable?: boolean;
 }
 
 export const WORLD_PROP_DIR = 'assets/models/world';
