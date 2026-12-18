@@ -5,8 +5,8 @@ import { CAMERA_CONFIG } from '../config/gameConstants';
 import type { PhysicsManager } from '../core/PhysicsManager';
 
 /**
- * Third-person follow camera with smooth 2X tactical pistol scope magnification,
- * recoil kick, and Havok raycast wall collision avoidance.
+ * Third-person follow camera supporting per-weapon aim zoom (2X pistol scope vs
+ * ~1.35x M416 shoulder zoom), recoil kick, and Havok raycast wall collision avoidance.
  */
 export class CameraRig {
   public readonly camera: FreeCamera;
@@ -19,6 +19,8 @@ export class CameraRig {
   private currentShoulderOffset: number = CAMERA_CONFIG.SHOULDER_RIGHT_OFFSET;
   private isAiming = false;
   private aimBlend = 0;
+  private aimTargetFov: number = CAMERA_CONFIG.AIM_FOV;
+  private aimTargetDistance: number = CAMERA_CONFIG.AIM_DISTANCE;
 
   private readonly smoothedTarget = new Vector3(0, 1.5, 0);
   private readonly shoulderTarget = new Vector3();
@@ -32,6 +34,7 @@ export class CameraRig {
     this.camera.minZ = 0.2;
     this.camera.maxZ = 190;
     this.camera.fov = CAMERA_CONFIG.DEFAULT_FOV;
+    // Camera inputs are managed exclusively by InputManager + TouchControlsUI to avoid touch conflicts
     this.camera.inputs.clear();
   }
 
@@ -47,8 +50,14 @@ export class CameraRig {
     return this.aimBlend;
   }
 
-  public setAiming(aiming: boolean): void {
+  public setAiming(aiming: boolean, aimFovRad?: number, aimDistance?: number): void {
     this.isAiming = aiming;
+    if (aimFovRad !== undefined && Number.isFinite(aimFovRad)) {
+      this.aimTargetFov = aimFovRad;
+    }
+    if (aimDistance !== undefined && Number.isFinite(aimDistance)) {
+      this.aimTargetDistance = aimDistance;
+    }
   }
 
   public addRecoil(pitchDeltaRad: number, yawDeltaRad: number): void {
@@ -66,8 +75,9 @@ export class CameraRig {
     lookDeltaY: number,
     zoomDelta: number,
   ): void {
-    // Lower look sensitivity when zoomed into the 2X pistol scope for steady mobile aiming
-    const sensScale = 1.0 - this.aimBlend * 0.58;
+    // Scale look sensitivity smoothly with current optical FOV so 2X scope and 1.35x aim feel steady
+    const fovRatio = this.camera.fov / CAMERA_CONFIG.DEFAULT_FOV;
+    const sensScale = Math.max(0.42, Math.min(1.0, fovRatio));
     this.yaw += lookDeltaX * CAMERA_CONFIG.LOOK_SENSITIVITY * sensScale;
     this.pitch = Math.max(
       CAMERA_CONFIG.MIN_PITCH_RAD,
@@ -103,7 +113,7 @@ export class CameraRig {
 
     this.camera.fov =
       CAMERA_CONFIG.DEFAULT_FOV +
-      (CAMERA_CONFIG.AIM_FOV - CAMERA_CONFIG.DEFAULT_FOV) * this.aimBlend;
+      (this.aimTargetFov - CAMERA_CONFIG.DEFAULT_FOV) * this.aimBlend;
 
     const sinYaw = Math.sin(this.yaw);
     const cosYaw = Math.cos(this.yaw);
@@ -117,7 +127,7 @@ export class CameraRig {
     );
 
     const desiredDist =
-      this.targetDistance + (CAMERA_CONFIG.AIM_DISTANCE - this.targetDistance) * this.aimBlend;
+      this.targetDistance + (this.aimTargetDistance - this.targetDistance) * this.aimBlend;
     const backX = -sinYaw * cosPitch;
     const backY = sinPitch;
     const backZ = -cosYaw * cosPitch;
@@ -128,6 +138,7 @@ export class CameraRig {
       this.shoulderTarget.z + backZ * desiredDist,
     );
 
+    // Prevent camera clipping through the house, obstacles, or ground
     let allowedDistance = desiredDist;
     const hit = this.physicsManager.raycast(this.shoulderTarget, this.desiredCameraPos);
     if (hit && hit.hasHit) {
