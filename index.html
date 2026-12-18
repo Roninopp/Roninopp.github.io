@@ -36,7 +36,7 @@
     <!-- Loading Overlay -->
     <div id="loading-overlay" class="overlay visible" role="status" aria-live="polite">
       <div class="panel loading-panel">
-        <p class="eyebrow">PHASE 4 — KNIFE &amp; PISTOL COMBAT</p>
+        <p class="eyebrow">PHASE 5 — ZOMBIE HORDE &amp; SURVIVAL COMBAT</p>
         <h1>DEADFALL</h1>
         <p id="loading-status" class="status-text">Initializing engine…</p>
         <div class="progress-track">
@@ -55,6 +55,21 @@
         <pre id="error-details" class="error-details"></pre>
         <div class="button-row">
           <button id="btn-retry" class="btn primary" type="button">Reload App</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Red Bite Damage Flash Vignette -->
+    <div id="damage-vignette" class="damage-vignette" aria-hidden="true"></div>
+
+    <!-- Player Death & Respawn Overlay -->
+    <div id="death-overlay" class="overlay death-overlay" role="dialog" aria-label="You Died">
+      <div class="panel death-panel">
+        <p class="eyebrow danger">OVERRUN BY THE HORDE</p>
+        <h2 class="death-title">YOU DIED</h2>
+        <p id="death-kills-text" class="status-text">Zombies Eliminated: 0</p>
+        <div class="button-stack">
+          <button id="btn-respawn" class="btn primary" type="button">Respawn at Forest Road</button>
         </div>
       </div>
     </div>
@@ -121,6 +136,10 @@
       <div class="stance-row">
         <span id="stance-badge" class="stance-badge">IDLE</span>
         <span id="zone-badge" class="zone-badge">FOREST ROAD</span>
+      </div>
+      <div class="zombie-row">
+        <span id="stat-zombies" class="zombie-badge">ZOMBIES 0</span>
+        <span id="stat-kills" class="kill-badge">KILLS 0</span>
       </div>
       <div class="desktop-hint">
         WASD Move • RMB Aim • LMB Fire/Slash • R Reload • Q Swap • E Interact
