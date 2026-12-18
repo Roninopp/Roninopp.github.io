@@ -11,10 +11,11 @@ export interface PlayerInputState {
   interactRequested: boolean;
   flashlightToggleRequested: boolean;
   attackRequested: boolean;
+  attackHeld: boolean;
   wantsAim: boolean;
   reloadRequested: boolean;
   swapWeaponRequested: boolean;
-  selectWeaponSlot: 1 | 2 | null;
+  selectWeaponSlot: 1 | 2 | 3 | null;
   lookDeltaX: number;
   lookDeltaY: number;
   zoomDelta: number;
@@ -26,7 +27,10 @@ export class InputManager {
   private touchMoveY = 0;
   private touchSprintActive = false;
   private touchAimActive = false;
+  private touchAttackHeld = false;
   private mouseAimActive = false;
+  private mouseAttackHeld = false;
+  private keyboardAttackHeld = false;
   private crouchToggled = false;
   private jumpQueued = false;
   private interactQueued = false;
@@ -34,7 +38,7 @@ export class InputManager {
   private attackQueued = false;
   private reloadQueued = false;
   private swapWeaponQueued = false;
-  private selectWeaponSlotQueued: 1 | 2 | null = null;
+  private selectWeaponSlotQueued: 1 | 2 | 3 | null = null;
 
   private pendingLookX = 0;
   private pendingLookY = 0;
@@ -109,6 +113,10 @@ export class InputManager {
     return this.touchAimActive;
   }
 
+  public setTouchAttackHeld(active: boolean): void {
+    this.touchAttackHeld = active;
+  }
+
   public toggleCrouch(): boolean {
     this.crouchToggled = !this.crouchToggled;
     if (this.crouchToggled) {
@@ -176,6 +184,7 @@ export class InputManager {
     const kbSprint = this.keysDown.has('ShiftLeft') || this.keysDown.has('ShiftRight');
     const forceWalk = this.keysDown.has('AltLeft') || this.keysDown.has('AltRight');
     const wantsAim = this.touchAimActive || this.mouseAimActive;
+    const attackHeld = this.touchAttackHeld || this.mouseAttackHeld || this.keyboardAttackHeld;
 
     const state: PlayerInputState = {
       moveX: filtered.x,
@@ -188,6 +197,7 @@ export class InputManager {
       interactRequested: this.interactQueued,
       flashlightToggleRequested: this.flashlightToggleQueued,
       attackRequested: this.attackQueued,
+      attackHeld,
       wantsAim,
       reloadRequested: this.reloadQueued,
       swapWeaponRequested: this.swapWeaponQueued,
@@ -215,6 +225,9 @@ export class InputManager {
     this.keysDown.clear();
     this.touchMoveX = 0;
     this.touchMoveY = 0;
+    this.touchAttackHeld = false;
+    this.mouseAttackHeld = false;
+    this.keyboardAttackHeld = false;
     this.mouseAimActive = false;
     this.jumpQueued = false;
     this.interactQueued = false;
@@ -225,6 +238,7 @@ export class InputManager {
     this.selectWeaponSlotQueued = null;
     this.isMouseLooking = false;
     this.mousePointerId = null;
+    this.mouseDownButton = -1;
   }
 
   private handleKeyDown(e: KeyboardEvent): void {
@@ -247,14 +261,22 @@ export class InputManager {
       this.selectWeaponSlotQueued = 1;
     } else if (e.code === 'Digit2' && !e.repeat) {
       this.selectWeaponSlotQueued = 2;
-    } else if (e.code === 'KeyJ' && !e.repeat) {
-      this.queueAttack();
+    } else if (e.code === 'Digit3' && !e.repeat) {
+      this.selectWeaponSlotQueued = 3;
+    } else if (e.code === 'KeyJ') {
+      this.keyboardAttackHeld = true;
+      if (!e.repeat) {
+        this.queueAttack();
+      }
     }
 
     this.keysDown.add(e.code);
   }
 
   private handleKeyUp(e: KeyboardEvent): void {
+    if (e.code === 'KeyJ') {
+      this.keyboardAttackHeld = false;
+    }
     this.keysDown.delete(e.code);
   }
 
@@ -264,10 +286,13 @@ export class InputManager {
 
     if (e.button === 2) {
       this.mouseAimActive = true;
-    } else if (e.button === 0 && this.mouseAimActive) {
-      // Left click while holding Right-Click Aim fires immediately
-      this.queueAttack();
-      return;
+    } else if (e.button === 0) {
+      this.mouseAttackHeld = true;
+      if (this.mouseAimActive) {
+        // Left click while holding Right-Click Aim fires immediately and sustains full-auto
+        this.queueAttack();
+        return;
+      }
     }
 
     this.isMouseLooking = true;
@@ -286,12 +311,19 @@ export class InputManager {
     this.lastMouseX = e.clientX;
     this.lastMouseY = e.clientY;
     this.mouseDragDistance += Math.hypot(dx, dy);
+    // Cancel hip-fire hold if the player is dragging LMB to orbit the camera
+    if (this.mouseDownButton === 0 && !this.mouseAimActive && this.mouseDragDistance > 12) {
+      this.mouseAttackHeld = false;
+    }
     this.addLookDelta(dx, dy);
   }
 
   private handleCanvasPointerUp(e: PointerEvent): void {
     if (e.button === 2) {
       this.mouseAimActive = false;
+    }
+    if (e.button === 0) {
+      this.mouseAttackHeld = false;
     }
     if (e.pointerId !== this.mousePointerId) return;
 
