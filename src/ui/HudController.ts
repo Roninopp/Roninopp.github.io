@@ -68,6 +68,7 @@ export class HudController {
   private readonly reloadTrack = requireEl<HTMLDivElement>('reload-track');
   private readonly reloadBar = requireEl<HTMLDivElement>('reload-bar');
   private readonly pickupToast = requireEl<HTMLDivElement>('pickup-toast');
+
   private readonly statZombies = requireEl<HTMLSpanElement>('stat-zombies');
   private readonly statKills = requireEl<HTMLSpanElement>('stat-kills');
   private readonly damageVignette = requireEl<HTMLDivElement>('damage-vignette');
@@ -234,7 +235,8 @@ export class HudController {
       this.reloadTrack.classList.add('hidden');
     }
 
-    const showScope = !w.isMelee && w.isAiming;
+    // Show the 2X optic overlay only for weapons that explicitly have a scope (e.g., 9mm Pistol)
+    const showScope = w.hasScopeOverlay && w.isAiming;
     this.scopeOverlay.classList.toggle('hidden', !showScope);
     this.combatReticle.classList.toggle('hidden', showScope);
     this.combatReticle.classList.toggle('melee', w.isMelee);
