@@ -68,6 +68,11 @@ export class HudController {
   private readonly reloadTrack = requireEl<HTMLDivElement>('reload-track');
   private readonly reloadBar = requireEl<HTMLDivElement>('reload-bar');
   private readonly pickupToast = requireEl<HTMLDivElement>('pickup-toast');
+  private readonly statZombies = requireEl<HTMLSpanElement>('stat-zombies');
+  private readonly statKills = requireEl<HTMLSpanElement>('stat-kills');
+  private readonly damageVignette = requireEl<HTMLDivElement>('damage-vignette');
+  private readonly deathOverlay = requireEl<HTMLDivElement>('death-overlay');
+  private readonly deathKillsText = requireEl<HTMLParagraphElement>('death-kills-text');
 
   private readonly settingsModal = requireEl<HTMLDivElement>('settings-modal');
   private readonly selectQuality = requireEl<HTMLSelectElement>('select-quality');
@@ -78,6 +83,7 @@ export class HudController {
 
   private hitMarkerTimer: number | null = null;
   private toastTimer: number | null = null;
+  private damageFlashTimer: number | null = null;
 
   constructor(bus: EventBus<GameEventMap>, saveRepo: ISaveRepository, initialSettings: UserSettings) {
     this.bus = bus;
@@ -92,6 +98,11 @@ export class HudController {
   private bindDomEvents(): void {
     requireEl<HTMLButtonElement>('btn-retry').addEventListener('click', () => {
       window.location.reload();
+    });
+
+    requireEl<HTMLButtonElement>('btn-respawn').addEventListener('click', () => {
+      this.deathOverlay.classList.remove('visible');
+      this.bus.emit('player:respawn', undefined);
     });
 
     requireEl<HTMLButtonElement>('btn-physics-test').addEventListener('click', () => {
@@ -192,6 +203,21 @@ export class HudController {
     this.bus.on('combat:toast', ({ message }) => {
       this.showToast(message);
     });
+
+    this.bus.on('zombies:hud', ({ activeCount, kills }) => {
+      this.statZombies.textContent = `ZOMBIES ${activeCount}`;
+      this.statKills.textContent = `KILLS ${kills}`;
+    });
+
+    this.bus.on('player:damaged', () => {
+      this.flashDamageVignette();
+    });
+
+    this.bus.on('player:died', ({ kills }) => {
+      this.scopeOverlay.classList.add('hidden');
+      this.deathKillsText.textContent = `Zombies Eliminated: ${kills}`;
+      this.deathOverlay.classList.add('visible');
+    });
   }
 
   private renderWeaponHud(w: WeaponHudSnapshot): void {
@@ -241,6 +267,17 @@ export class HudController {
       this.pickupToast.classList.add('hidden');
       this.toastTimer = null;
     }, 3200);
+  }
+
+  private flashDamageVignette(): void {
+    this.damageVignette.classList.add('visible');
+    if (this.damageFlashTimer !== null) {
+      window.clearTimeout(this.damageFlashTimer);
+    }
+    this.damageFlashTimer = window.setTimeout(() => {
+      this.damageVignette.classList.remove('visible');
+      this.damageFlashTimer = null;
+    }, 260);
   }
 
   private updateSetting(patch: Partial<UserSettings>): void {
