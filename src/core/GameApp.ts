@@ -17,6 +17,8 @@ import { CharacterAvatar } from '../player/CharacterAvatar';
 import { FlashlightSystem } from '../player/FlashlightSystem';
 import { InputManager } from '../player/InputManager';
 import { PlayerController } from '../player/PlayerController';
+import { DRIVE_PROMPT_PREFIX } from '../vehicles/VehicleManager';
+import type { VehicleControlInput } from '../vehicles/vehicleTypes';
 import { CombatTargetRegistry } from '../weapons/CombatTargetRegistry';
 import { STUDY_PISTOL_PICKUP_ID, WeaponSystem } from '../weapons/WeaponSystem';
 import { WorldManager } from '../world/WorldManager';
@@ -55,7 +57,18 @@ export class GameApp {
   private activeInteractPrompt: InteractPromptPayload | null = null;
   private forceFaceCamera = false;
   private wasPlayerDead = false;
+  private flashlightWasOnBeforeDrive = false;
+
+  // Scratch objects keep the per-frame driving & foot loop zero-allocation
   private readonly cameraAnchorScratch = new Vector3();
+  private readonly scratchCarPos = new Vector3();
+  private readonly scratchExitPos = new Vector3();
+  private readonly scratchVehicleControls: VehicleControlInput = {
+    throttle: 0,
+    brakeReverse: 0,
+    steer: 0,
+    handbrake: false,
+  };
 
   private isPaused = false;
   private lastFrameTime = 0;
@@ -63,6 +76,7 @@ export class GameApp {
   private lastVitalsTick = 0;
   private lastWeaponHudTick = 0;
   private lastZombieHudTick = 0;
+  private lastVehicleHudTick = 0;
   private lastAdaptiveTick = 0;
   private readonly onVisibilityChangeBound: () => void;
 
@@ -162,6 +176,7 @@ export class GameApp {
       this.bus.emit('world:zone', { zone: this.worldManager.getCurrentZone() });
       this.bus.emit('combat:weapon', this.weaponSystem.getHudSnapshot());
       this.bus.emit('zombies:hud', this.zombieDirector.getHudSnapshot());
+      this.bus.emit('vehicle:hud', this.worldManager.getVehicleManager().getHudSnapshot());
       this.bus.emit('loading:progress', { percent: 100, message: 'Ready' });
       this.bus.emit('loading:ready', { havokReady: this.physicsManager.isReady() });
 
@@ -206,8 +221,70 @@ export class GameApp {
     });
   }
 
+  private enterVehicle(promptId: string): void {
+    const vm = this.worldManager?.getVehicleManager();
+    if (!vm || !this.playerController) return;
+
+    const vehicle = vm.tryEnterByPromptId(promptId);
+    if (!vehicle) return;
+
+    // Disable handheld flashlight while driving (Checkpoint 2 will reuse its SpotLight for headlights)
+    this.flashlightWasOnBeforeDrive = this.flashlight?.isEnabled() ?? false;
+    if (this.flashlightWasOnBeforeDrive && this.flashlight) {
+      this.flashlight.toggle();
+      this.bus.emit('player:flashlight', { enabled: false });
+    }
+
+    // Hide player character & weapons and park character controller capsule safely off-world
+    this.characterAvatar?.setScopeHidden(true);
+    this.inputManager?.resetAllInputs();
+    this.inputManager?.setTouchAim(false);
+    this.inputManager?.setTouchSprint(false);
+    this.cameraRig?.setAiming(false);
+
+    vehicle.getPositionRef(this.scratchCarPos);
+    this.playerController.enterVehicle(this.scratchCarPos);
+
+    this.activeInteractPrompt = null;
+    this.touchControls?.setInteractPrompt(null);
+    this.bus.emit('interact:prompt', null);
+
+    const vHud = vm.getHudSnapshot();
+    this.touchControls?.renderVehicleHud(vHud);
+    this.bus.emit('vehicle:hud', vHud);
+  }
+
+  private exitVehicle(): void {
+    const vm = this.worldManager?.getVehicleManager();
+    if (!vm || !this.physicsManager || !this.playerController) return;
+    if (!vm.exitActiveVehicle(this.physicsManager, this.scratchExitPos)) return;
+
+    this.playerController.exitVehicleAt(this.scratchExitPos);
+    this.characterAvatar?.setScopeHidden(false);
+    this.inputManager?.resetAllInputs();
+
+    if (this.flashlightWasOnBeforeDrive && this.flashlight && !this.flashlight.isEnabled()) {
+      this.flashlight.toggle();
+      this.bus.emit('player:flashlight', { enabled: true });
+    }
+    this.flashlightWasOnBeforeDrive = false;
+
+    const vHud = vm.getHudSnapshot();
+    this.touchControls?.renderVehicleHud(vHud);
+    this.bus.emit('vehicle:hud', vHud);
+
+    if (this.weaponSystem) {
+      this.bus.emit('combat:weapon', this.weaponSystem.getHudSnapshot());
+    }
+    this.lastEmittedState = null;
+  }
+
   private handlePlayerRespawn(): void {
     if (!this.playerController) return;
+    const vm = this.worldManager?.getVehicleManager();
+    vm?.resetAllVehicles();
+    this.flashlightWasOnBeforeDrive = false;
+
     this.playerController.respawn();
     this.zombieDirector?.reset();
     this.weaponSystem?.resetForRespawn();
@@ -217,7 +294,13 @@ export class GameApp {
     this.characterAvatar?.setScopeHidden(false);
     this.forceFaceCamera = false;
     this.wasPlayerDead = false;
+    this.lastEmittedState = null;
 
+    if (vm) {
+      const vHud = vm.getHudSnapshot();
+      this.touchControls?.renderVehicleHud(vHud);
+      this.bus.emit('vehicle:hud', vHud);
+    }
     this.bus.emit('player:vitals', this.playerController.vitals.getSnapshot());
     if (this.weaponSystem) {
       this.bus.emit('combat:weapon', this.weaponSystem.getHudSnapshot());
@@ -238,132 +321,210 @@ export class GameApp {
     if (this.inputManager && this.playerController && this.cameraRig) {
       const inputState = this.inputManager.consumeFrameState();
       const playerAlive = !this.playerController.vitals.isDead();
+      const vm = this.worldManager?.getVehicleManager() ?? null;
+      let activeVehicle = vm?.getActiveVehicle() ?? null;
 
-      if (playerAlive) {
-        if (inputState.flashlightToggleRequested && this.flashlight) {
-          const isOn = this.flashlight.toggle();
-          this.bus.emit('player:flashlight', { enabled: isOn });
+      // Handle vehicle exit (EXIT button or E key) or headlight toggle (LIGHTS button or F key)
+      if (playerAlive && activeVehicle) {
+        if (inputState.vehicleHeadlightToggleRequested || inputState.flashlightToggleRequested) {
+          vm?.toggleActiveHeadlights();
+        }
+        if (inputState.vehicleExitRequested || inputState.interactRequested) {
+          this.exitVehicle();
+          activeVehicle = null;
+        }
+      }
+
+      if (activeVehicle) {
+        // --- DRIVING LOOP (Player controller, weapons & handheld flashlight disabled) ---
+        if (playerAlive) {
+          this.scratchVehicleControls.throttle = inputState.vehicleThrottle;
+          this.scratchVehicleControls.brakeReverse = inputState.vehicleBrakeReverse;
+          this.scratchVehicleControls.steer = inputState.vehicleSteer;
+          this.scratchVehicleControls.handbrake = inputState.vehicleHandbrake;
+          // Keep stamina regen & vitals active while seated in the vehicle
+          this.playerController.vitals.update(dt, false, false);
         }
 
-        if (inputState.interactRequested && this.activeInteractPrompt) {
-          if (this.activeInteractPrompt.id === STUDY_PISTOL_PICKUP_ID && this.weaponSystem) {
-            const picked = this.weaponSystem.tryCollectPickup(this.activeInteractPrompt.id);
-            if (picked.collected && picked.toastMessage) {
-              this.bus.emit('combat:toast', { message: picked.toastMessage });
-              this.bus.emit('combat:weapon', this.weaponSystem.getHudSnapshot());
-            }
-          } else {
-            this.worldManager?.triggerInteract(this.activeInteractPrompt.id);
-          }
-        }
+        activeVehicle.getPositionRef(this.scratchCarPos);
+        this.worldManager?.update(
+          dt,
+          this.scratchCarPos,
+          playerAlive ? this.scratchVehicleControls : null,
+        );
 
-        this.playerController.update(dt, inputState, this.cameraRig.getYaw(), this.forceFaceCamera);
+        activeVehicle.getPositionRef(this.scratchCarPos);
+        this.playerController.syncVehiclePosition(this.scratchCarPos);
 
-        const anchor = this.playerController.getCameraAnchorPosition(this.cameraAnchorScratch);
+        this.cameraAnchorScratch.set(
+          this.scratchCarPos.x,
+          this.scratchCarPos.y + 1.65,
+          this.scratchCarPos.z,
+        );
         this.cameraRig.update(
           dt,
-          anchor,
+          this.cameraAnchorScratch,
           inputState.lookDeltaX,
           inputState.lookDeltaY,
           inputState.zoomDelta,
         );
-      }
 
-      const feetPos = this.playerController.getFeetPosition();
-      const aimDir = this.cameraRig.camera.getDirection(Vector3.Forward());
-      const camRight = this.cameraRig.camera.getDirection(Vector3.Right());
-      const camUp = this.cameraRig.camera.getDirection(Vector3.Up());
-
-      if (playerAlive && this.weaponSystem) {
-        const weaponStep = this.weaponSystem.update({
-          dt,
-          playerFeetPos: feetPos,
-          playerMoveSpeed: this.playerController.getHorizontalSpeed(),
-          cameraPosition: this.cameraRig.camera.position,
-          cameraForward: aimDir,
-          cameraRight: camRight,
-          cameraUp: camUp,
-          cameraYaw: this.cameraRig.getYaw(),
-          wantsAim: inputState.wantsAim,
-          attackRequested: inputState.attackRequested,
-          attackHeld: inputState.attackHeld,
-          reloadRequested: inputState.reloadRequested,
-          swapRequested: inputState.swapWeaponRequested,
-          selectSlot: inputState.selectWeaponSlot,
-          vitals: this.playerController.vitals,
-        });
-
-        this.forceFaceCamera = weaponStep.forceFaceCamera;
-        this.cameraRig.setAiming(
-          weaponStep.isAiming,
-          weaponStep.aimZoomFovRad,
-          weaponStep.aimCameraDistance,
-        );
-        if (weaponStep.recoilPitchRad !== 0 || weaponStep.recoilYawRad !== 0) {
-          this.cameraRig.addRecoil(weaponStep.recoilPitchRad, weaponStep.recoilYawRad);
-        }
-        if (weaponStep.hitEvent) {
-          this.bus.emit('combat:hit', weaponStep.hitEvent);
-          if (weaponStep.hitEvent.killed && weaponStep.hitEvent.targetId?.startsWith('zombie_')) {
-            this.zombieDirector?.registerKill();
-            this.weaponSystem.addReserveAmmo(3);
-            this.bus.emit('combat:weapon', this.weaponSystem.getHudSnapshot());
-            if (this.zombieDirector) {
-              this.bus.emit('zombies:hud', this.zombieDirector.getHudSnapshot());
-            }
-          }
-        }
-
-        // Drive one-hand (knife/pistol) or two-hand IK (M416) arm posing with smooth 0.12s blending
-        this.characterAvatar?.setCombatPose(
-          {
-            weaponId: weaponStep.hud.activeWeapon,
-            gripMode: weaponStep.gripMode,
-            isAiming: weaponStep.isAiming,
-            isReloading: weaponStep.hud.isReloading,
-            slashProgress: weaponStep.slashProgress,
-            recoilKick: weaponStep.recoilKick,
-            aimPitchRad: this.cameraRig.getPitch(),
-          },
-          dt,
-        );
-        // Hide third-person character only while a full scope overlay (pistol 2X) is active
-        this.characterAvatar?.setScopeHidden(
-          weaponStep.isAiming && weaponStep.hasScopeOverlay && this.cameraRig.getAimBlend() > 0.65,
-        );
-
-        const vitalsSnap = this.playerController.vitals.getSnapshot();
-        this.touchControls?.syncButtonStates(
-          this.playerController.getIsCrouching(),
-          vitalsSnap.exhausted,
-          this.flashlight?.isEnabled() ?? false,
-          weaponStep.hud,
-        );
-
-        if (
-          now - this.lastWeaponHudTick >= 70 ||
-          inputState.attackRequested ||
-          inputState.swapWeaponRequested ||
-          inputState.selectWeaponSlot !== null
-        ) {
-          this.lastWeaponHudTick = now;
-          this.bus.emit('combat:weapon', weaponStep.hud);
+        if (now - this.lastVehicleHudTick >= 65 && vm) {
+          this.lastVehicleHudTick = now;
+          const vHud = vm.getHudSnapshot();
+          this.touchControls?.renderVehicleHud(vHud);
+          this.bus.emit('vehicle:hud', vHud);
         }
 
         if (now - this.lastVitalsTick >= 100) {
           this.lastVitalsTick = now;
-          this.bus.emit('player:vitals', vitalsSnap);
+          this.bus.emit('player:vitals', this.playerController.vitals.getSnapshot());
+        }
+      } else {
+        // --- ON-FOOT LOOP (Preserves all existing locomotion, combat, flashlight & interact logic) ---
+        if (playerAlive) {
+          if (inputState.flashlightToggleRequested && this.flashlight) {
+            const isOn = this.flashlight.toggle();
+            this.bus.emit('player:flashlight', { enabled: isOn });
+          }
+
+          if (inputState.interactRequested && this.activeInteractPrompt) {
+            if (this.activeInteractPrompt.id.startsWith(DRIVE_PROMPT_PREFIX)) {
+              this.enterVehicle(this.activeInteractPrompt.id);
+              activeVehicle = vm?.getActiveVehicle() ?? null;
+            } else if (
+              this.activeInteractPrompt.id === STUDY_PISTOL_PICKUP_ID &&
+              this.weaponSystem
+            ) {
+              const picked = this.weaponSystem.tryCollectPickup(this.activeInteractPrompt.id);
+              if (picked.collected && picked.toastMessage) {
+                this.bus.emit('combat:toast', { message: picked.toastMessage });
+                this.bus.emit('combat:weapon', this.weaponSystem.getHudSnapshot());
+              }
+            } else {
+              this.worldManager?.triggerInteract(this.activeInteractPrompt.id);
+            }
+          }
+        }
+
+        if (!activeVehicle) {
+          if (playerAlive) {
+            this.playerController.update(
+              dt,
+              inputState,
+              this.cameraRig.getYaw(),
+              this.forceFaceCamera,
+            );
+
+            const anchor = this.playerController.getCameraAnchorPosition(this.cameraAnchorScratch);
+            this.cameraRig.update(
+              dt,
+              anchor,
+              inputState.lookDeltaX,
+              inputState.lookDeltaY,
+              inputState.zoomDelta,
+            );
+          }
+
+          const feetPos = this.playerController.getFeetPosition();
+          const aimDir = this.cameraRig.camera.getDirection(Vector3.Forward());
+          const camRight = this.cameraRig.camera.getDirection(Vector3.Right());
+          const camUp = this.cameraRig.camera.getDirection(Vector3.Up());
+
+          if (playerAlive && this.weaponSystem) {
+            const weaponStep = this.weaponSystem.update({
+              dt,
+              playerFeetPos: feetPos,
+              playerMoveSpeed: this.playerController.getHorizontalSpeed(),
+              cameraPosition: this.cameraRig.camera.position,
+              cameraForward: aimDir,
+              cameraRight: camRight,
+              cameraUp: camUp,
+              cameraYaw: this.cameraRig.getYaw(),
+              wantsAim: inputState.wantsAim,
+              attackRequested: inputState.attackRequested,
+              attackHeld: inputState.attackHeld,
+              reloadRequested: inputState.reloadRequested,
+              swapRequested: inputState.swapWeaponRequested,
+              selectSlot: inputState.selectWeaponSlot,
+              vitals: this.playerController.vitals,
+            });
+
+            this.forceFaceCamera = weaponStep.forceFaceCamera;
+            this.cameraRig.setAiming(
+              weaponStep.isAiming,
+              weaponStep.aimZoomFovRad,
+              weaponStep.aimCameraDistance,
+            );
+            if (weaponStep.recoilPitchRad !== 0 || weaponStep.recoilYawRad !== 0) {
+              this.cameraRig.addRecoil(weaponStep.recoilPitchRad, weaponStep.recoilYawRad);
+            }
+            if (weaponStep.hitEvent) {
+              this.bus.emit('combat:hit', weaponStep.hitEvent);
+              if (weaponStep.hitEvent.killed && weaponStep.hitEvent.targetId?.startsWith('zombie_')) {
+                this.zombieDirector?.registerKill();
+                this.weaponSystem.addReserveAmmo(3);
+                this.bus.emit('combat:weapon', this.weaponSystem.getHudSnapshot());
+                if (this.zombieDirector) {
+                  this.bus.emit('zombies:hud', this.zombieDirector.getHudSnapshot());
+                }
+              }
+            }
+
+            // Drive one-hand (knife/pistol) or two-hand IK (M416) arm posing with smooth 0.12s blending
+            this.characterAvatar?.setCombatPose(
+              {
+                weaponId: weaponStep.hud.activeWeapon,
+                gripMode: weaponStep.gripMode,
+                isAiming: weaponStep.isAiming,
+                isReloading: weaponStep.hud.isReloading,
+                slashProgress: weaponStep.slashProgress,
+                recoilKick: weaponStep.recoilKick,
+                aimPitchRad: this.cameraRig.getPitch(),
+              },
+              dt,
+            );
+            // Hide third-person character only while a full scope overlay (pistol 2X) is active
+            this.characterAvatar?.setScopeHidden(
+              weaponStep.isAiming && weaponStep.hasScopeOverlay && this.cameraRig.getAimBlend() > 0.65,
+            );
+
+            const vitalsSnap = this.playerController.vitals.getSnapshot();
+            this.touchControls?.syncButtonStates(
+              this.playerController.getIsCrouching(),
+              vitalsSnap.exhausted,
+              this.flashlight?.isEnabled() ?? false,
+              weaponStep.hud,
+            );
+
+            if (
+              now - this.lastWeaponHudTick >= 70 ||
+              inputState.attackRequested ||
+              inputState.swapWeaponRequested ||
+              inputState.selectWeaponSlot !== null
+            ) {
+              this.lastWeaponHudTick = now;
+              this.bus.emit('combat:weapon', weaponStep.hud);
+            }
+
+            if (now - this.lastVitalsTick >= 100) {
+              this.lastVitalsTick = now;
+              this.bus.emit('player:vitals', vitalsSnap);
+            }
+          }
+
+          this.flashlight?.update(dt, feetPos, this.playerController.getIsCrouching(), aimDir);
+          this.worldManager?.update(dt, feetPos, null);
         }
       }
 
+      const focusPos = this.playerController.getFeetPosition();
       this.combatTargets?.update(dt);
-      this.flashlight?.update(dt, feetPos, this.playerController.getIsCrouching(), aimDir);
-      this.worldManager?.update(dt, feetPos);
 
       if (this.zombieDirector) {
         const zStep = this.zombieDirector.update({
           dt,
-          playerFeetPos: feetPos,
+          playerFeetPos: focusPos,
           frontDoorOpen: this.worldManager?.isFrontDoorOpen() ?? false,
           playerAlive,
         });
@@ -381,6 +542,12 @@ export class GameApp {
 
         if (this.playerController.vitals.isDead() && !this.wasPlayerDead) {
           this.wasPlayerDead = true;
+          if (vm?.isDriving()) {
+            vm.parkActiveVehicleOnDeath();
+            const vHud = vm.getHudSnapshot();
+            this.touchControls?.renderVehicleHud(vHud);
+            this.bus.emit('vehicle:hud', vHud);
+          }
           this.inputManager.resetAllInputs();
           this.inputManager.setTouchAim(false);
           this.cameraRig.setAiming(false);
@@ -389,13 +556,15 @@ export class GameApp {
         }
       }
 
-      const pickupPrompt = playerAlive
-        ? (this.weaponSystem?.getNearestPickupPrompt(feetPos) ?? null)
-        : null;
-      const doorPrompt = playerAlive
-        ? (this.worldManager?.getNearestInteractPrompt(feetPos) ?? null)
-        : null;
-      const nextPrompt = pickupPrompt ?? doorPrompt;
+      const pickupPrompt =
+        playerAlive && !activeVehicle
+          ? (this.weaponSystem?.getNearestPickupPrompt(focusPos) ?? null)
+          : null;
+      const worldPrompt =
+        playerAlive && !activeVehicle
+          ? (this.worldManager?.getNearestInteractPrompt(focusPos) ?? null)
+          : null;
+      const nextPrompt = pickupPrompt ?? worldPrompt;
 
       if (
         nextPrompt?.id !== this.activeInteractPrompt?.id ||
@@ -412,10 +581,12 @@ export class GameApp {
         this.bus.emit('world:zone', { zone: nextZone });
       }
 
-      const nextState = this.playerController.getLocomotionState();
-      if (nextState !== this.lastEmittedState) {
-        this.lastEmittedState = nextState;
-        this.bus.emit('player:state', { state: nextState });
+      if (!activeVehicle) {
+        const nextState = this.playerController.getLocomotionState();
+        if (nextState !== this.lastEmittedState) {
+          this.lastEmittedState = nextState;
+          this.bus.emit('player:state', { state: nextState });
+        }
       }
     }
 
@@ -487,4 +658,3 @@ export class GameApp {
     this.bus.clear();
   }
 }
-
