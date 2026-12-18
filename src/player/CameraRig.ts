@@ -5,8 +5,8 @@ import { CAMERA_CONFIG } from '../config/gameConstants';
 import type { PhysicsManager } from '../core/PhysicsManager';
 
 /**
- * Third-person-only follow camera driven by isolated touch/mouse look deltas,
- * with 2X optical scope aiming zoom, recoil kick, and Havok raycast wall collision avoidance.
+ * Third-person follow camera with smooth 2X tactical pistol scope magnification,
+ * recoil kick, and Havok raycast wall collision avoidance.
  */
 export class CameraRig {
   public readonly camera: FreeCamera;
@@ -18,6 +18,7 @@ export class CameraRig {
   private currentDistance: number = CAMERA_CONFIG.DEFAULT_DISTANCE;
   private currentShoulderOffset: number = CAMERA_CONFIG.SHOULDER_RIGHT_OFFSET;
   private isAiming = false;
+  private aimBlend = 0;
 
   private readonly smoothedTarget = new Vector3(0, 1.5, 0);
   private readonly shoulderTarget = new Vector3();
@@ -31,12 +32,19 @@ export class CameraRig {
     this.camera.minZ = 0.2;
     this.camera.maxZ = 190;
     this.camera.fov = CAMERA_CONFIG.DEFAULT_FOV;
-    // Camera inputs are managed exclusively by InputManager + TouchControlsUI to avoid touch conflicts
     this.camera.inputs.clear();
   }
 
   public getYaw(): number {
     return this.yaw;
+  }
+
+  public getPitch(): number {
+    return this.pitch;
+  }
+
+  public getAimBlend(): number {
+    return this.aimBlend;
   }
 
   public setAiming(aiming: boolean): void {
@@ -58,8 +66,8 @@ export class CameraRig {
     lookDeltaY: number,
     zoomDelta: number,
   ): void {
-    // Finer thumb sensitivity while zoomed into the 2X pistol scope
-    const sensScale = this.isAiming ? 0.45 : 1.0;
+    // Lower look sensitivity when zoomed into the 2X pistol scope for steady mobile aiming
+    const sensScale = 1.0 - this.aimBlend * 0.58;
     this.yaw += lookDeltaX * CAMERA_CONFIG.LOOK_SENSITIVITY * sensScale;
     this.pitch = Math.max(
       CAMERA_CONFIG.MIN_PITCH_RAD,
@@ -84,14 +92,18 @@ export class CameraRig {
       Vector3.LerpToRef(this.smoothedTarget, anchorPosition, followBlend, this.smoothedTarget);
     }
 
-    const aimBlend = 1 - Math.exp(-14 * dt);
-    const goalShoulder = this.isAiming
-      ? CAMERA_CONFIG.AIM_SHOULDER_RIGHT_OFFSET
-      : CAMERA_CONFIG.SHOULDER_RIGHT_OFFSET;
-    this.currentShoulderOffset += (goalShoulder - this.currentShoulderOffset) * aimBlend;
+    const aimTarget = this.isAiming ? 1 : 0;
+    const scopeRate = 1 - Math.exp(-14 * dt);
+    this.aimBlend += (aimTarget - this.aimBlend) * scopeRate;
 
-    const goalFov = this.isAiming ? CAMERA_CONFIG.AIM_FOV : CAMERA_CONFIG.DEFAULT_FOV;
-    this.camera.fov += (goalFov - this.camera.fov) * aimBlend;
+    this.currentShoulderOffset =
+      CAMERA_CONFIG.SHOULDER_RIGHT_OFFSET +
+      (CAMERA_CONFIG.AIM_SHOULDER_RIGHT_OFFSET - CAMERA_CONFIG.SHOULDER_RIGHT_OFFSET) *
+        this.aimBlend;
+
+    this.camera.fov =
+      CAMERA_CONFIG.DEFAULT_FOV +
+      (CAMERA_CONFIG.AIM_FOV - CAMERA_CONFIG.DEFAULT_FOV) * this.aimBlend;
 
     const sinYaw = Math.sin(this.yaw);
     const cosYaw = Math.cos(this.yaw);
@@ -104,7 +116,8 @@ export class CameraRig {
       this.smoothedTarget.z - sinYaw * this.currentShoulderOffset,
     );
 
-    const desiredDist = this.isAiming ? CAMERA_CONFIG.AIM_DISTANCE : this.targetDistance;
+    const desiredDist =
+      this.targetDistance + (CAMERA_CONFIG.AIM_DISTANCE - this.targetDistance) * this.aimBlend;
     const backX = -sinYaw * cosPitch;
     const backY = sinPitch;
     const backZ = -cosYaw * cosPitch;
@@ -115,7 +128,6 @@ export class CameraRig {
       this.shoulderTarget.z + backZ * desiredDist,
     );
 
-    // Prevent camera clipping through the house, obstacles, or ground
     let allowedDistance = desiredDist;
     const hit = this.physicsManager.raycast(this.shoulderTarget, this.desiredCameraPos);
     if (hit && hit.hasHit) {
@@ -123,7 +135,7 @@ export class CameraRig {
       allowedDistance = Math.max(0.75, hitDist - CAMERA_CONFIG.COLLISION_BUFFER);
     }
 
-    const distBlend = allowedDistance < this.currentDistance ? 24 : 10;
+    const distBlend = allowedDistance < this.currentDistance ? 24 : 12;
     this.currentDistance += (allowedDistance - this.currentDistance) * (1 - Math.exp(-distBlend * dt));
 
     const camY = Math.max(0.32, this.shoulderTarget.y + backY * this.currentDistance);
