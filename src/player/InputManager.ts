@@ -16,6 +16,12 @@ export interface PlayerInputState {
   reloadRequested: boolean;
   swapWeaponRequested: boolean;
   selectWeaponSlot: 1 | 2 | 3 | null;
+  vehicleThrottle: number;
+  vehicleBrakeReverse: number;
+  vehicleSteer: number;
+  vehicleHandbrake: boolean;
+  vehicleExitRequested: boolean;
+  vehicleHeadlightToggleRequested: boolean;
   lookDeltaX: number;
   lookDeltaY: number;
   zoomDelta: number;
@@ -39,6 +45,15 @@ export class InputManager {
   private reloadQueued = false;
   private swapWeaponQueued = false;
   private selectWeaponSlotQueued: 1 | 2 | 3 | null = null;
+
+  // Vehicle touch control states (reset on pause, blur, exit, or death)
+  private touchVehicleThrottle = false;
+  private touchVehicleBrake = false;
+  private touchVehicleSteerLeft = false;
+  private touchVehicleSteerRight = false;
+  private touchVehicleHandbrake = false;
+  private vehicleExitQueued = false;
+  private vehicleHeadlightQueued = false;
 
   private pendingLookX = 0;
   private pendingLookY = 0;
@@ -117,6 +132,34 @@ export class InputManager {
     this.touchAttackHeld = active;
   }
 
+  public setTouchVehicleThrottle(active: boolean): void {
+    this.touchVehicleThrottle = active;
+  }
+
+  public setTouchVehicleBrake(active: boolean): void {
+    this.touchVehicleBrake = active;
+  }
+
+  public setTouchVehicleSteerLeft(active: boolean): void {
+    this.touchVehicleSteerLeft = active;
+  }
+
+  public setTouchVehicleSteerRight(active: boolean): void {
+    this.touchVehicleSteerRight = active;
+  }
+
+  public setTouchVehicleHandbrake(active: boolean): void {
+    this.touchVehicleHandbrake = active;
+  }
+
+  public queueVehicleExit(): void {
+    this.vehicleExitQueued = true;
+  }
+
+  public queueVehicleHeadlightToggle(): void {
+    this.vehicleHeadlightQueued = true;
+  }
+
   public toggleCrouch(): boolean {
     this.crouchToggled = !this.crouchToggled;
     if (this.crouchToggled) {
@@ -186,6 +229,20 @@ export class InputManager {
     const wantsAim = this.touchAimActive || this.mouseAimActive;
     const attackHeld = this.touchAttackHeld || this.mouseAttackHeld || this.keyboardAttackHeld;
 
+    const touchSteerBtn =
+      (this.touchVehicleSteerRight ? 1 : 0) - (this.touchVehicleSteerLeft ? 1 : 0);
+    const vehicleSteer =
+      touchSteerBtn !== 0 ? touchSteerBtn : kbX !== 0 ? Math.sign(kbX) : filtered.x;
+    const vehicleThrottle =
+      this.touchVehicleThrottle || this.keysDown.has('KeyW') || this.keysDown.has('ArrowUp')
+        ? 1
+        : 0;
+    const vehicleBrakeReverse =
+      this.touchVehicleBrake || this.keysDown.has('KeyS') || this.keysDown.has('ArrowDown')
+        ? 1
+        : 0;
+    const vehicleHandbrake = this.touchVehicleHandbrake || this.keysDown.has('Space');
+
     const state: PlayerInputState = {
       moveX: filtered.x,
       moveY: filtered.y,
@@ -202,6 +259,12 @@ export class InputManager {
       reloadRequested: this.reloadQueued,
       swapWeaponRequested: this.swapWeaponQueued,
       selectWeaponSlot: this.selectWeaponSlotQueued,
+      vehicleThrottle,
+      vehicleBrakeReverse,
+      vehicleSteer: Math.max(-1, Math.min(1, vehicleSteer)),
+      vehicleHandbrake,
+      vehicleExitRequested: this.vehicleExitQueued,
+      vehicleHeadlightToggleRequested: this.vehicleHeadlightQueued,
       lookDeltaX: this.pendingLookX,
       lookDeltaY: this.pendingLookY,
       zoomDelta: this.pendingZoom,
@@ -214,11 +277,23 @@ export class InputManager {
     this.reloadQueued = false;
     this.swapWeaponQueued = false;
     this.selectWeaponSlotQueued = null;
+    this.vehicleExitQueued = false;
+    this.vehicleHeadlightQueued = false;
     this.pendingLookX = 0;
     this.pendingLookY = 0;
     this.pendingZoom = 0;
 
     return state;
+  }
+
+  public resetVehicleTouchInputs(): void {
+    this.touchVehicleThrottle = false;
+    this.touchVehicleBrake = false;
+    this.touchVehicleSteerLeft = false;
+    this.touchVehicleSteerRight = false;
+    this.touchVehicleHandbrake = false;
+    this.vehicleExitQueued = false;
+    this.vehicleHeadlightQueued = false;
   }
 
   public resetAllInputs(): void {
@@ -236,6 +311,7 @@ export class InputManager {
     this.reloadQueued = false;
     this.swapWeaponQueued = false;
     this.selectWeaponSlotQueued = null;
+    this.resetVehicleTouchInputs();
     this.isMouseLooking = false;
     this.mousePointerId = null;
     this.mouseDownButton = -1;
