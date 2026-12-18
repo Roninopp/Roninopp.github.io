@@ -1,7 +1,7 @@
 import '@babylonjs/loaders/glTF';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
-import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
@@ -259,7 +259,7 @@ export class PropLibrary {
 
       // Dispose duplicate Atlas materials & their redundant embedded textures to save mobile RAM
       for (const dupMat of duplicateMaterials) {
-        const textures = dupMat.getActiveTextures() as BaseTexture[];
+        const textures: BaseTexture[] = dupMat.getActiveTextures();
         dupMat.dispose(false, false);
         for (const tex of textures) {
           tex.dispose();
