@@ -32,6 +32,7 @@ export class TouchControlsUI {
   private readonly btnContinuePortrait = requireEl<HTMLButtonElement>('btn-continue-portrait');
 
   private joystickPointerId: number | null = null;
+  private attackPointerId: number | null = null;
   private joystickCenterX = 0;
   private joystickCenterY = 0;
   private readonly joystickMaxRadius = 46;
@@ -72,14 +73,17 @@ export class TouchControlsUI {
     this.btnCrouch.classList.toggle('active', isCrouching);
     this.btnFlashlight.classList.toggle('active', flashlightOn);
 
-    // Combat button states adapt cleanly to Knife vs 9mm Pistol
+    // Combat button states adapt cleanly across Knife, 9mm Pistol (2X), and M416 Rifle (AIM)
     this.btnAttack.textContent = weapon.isMelee ? 'SLASH' : 'FIRE';
     this.btnAim.classList.toggle('hidden', weapon.isMelee);
+    this.btnAim.textContent = weapon.hasScopeOverlay ? '2X' : 'AIM';
     this.btnAim.classList.toggle('active', weapon.isAiming);
     this.btnReload.classList.toggle('hidden', weapon.isMelee);
     this.btnReload.classList.toggle('active', weapon.isReloading);
-    this.btnSwap.classList.toggle('hidden', !weapon.hasPistol);
-    this.btnSwap.textContent = weapon.isMelee ? 'PISTOL' : 'KNIFE';
+    this.btnSwap.classList.toggle('hidden', weapon.nextWeaponLabel === null);
+    if (weapon.nextWeaponLabel) {
+      this.btnSwap.textContent = weapon.nextWeaponLabel;
+    }
   }
 
   public setInteractPrompt(prompt: InteractPromptPayload | null): void {
@@ -222,11 +226,29 @@ export class TouchControlsUI {
       this.input.queueFlashlightToggle();
     });
 
+    // Supports both tap (knife/pistol) and hold-to-fire (full-auto M416)
     this.btnAttack.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
+      this.attackPointerId = e.pointerId;
+      try {
+        this.btnAttack.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if browser rejects pointer capture
+      }
+      this.input.setTouchAttackHeld(true);
       this.input.queueAttack();
     });
+
+    const releaseAttack = (e: PointerEvent): void => {
+      if (this.attackPointerId !== null && e.pointerId !== this.attackPointerId) return;
+      this.attackPointerId = null;
+      this.input.setTouchAttackHeld(false);
+    };
+
+    this.btnAttack.addEventListener('pointerup', releaseAttack);
+    this.btnAttack.addEventListener('pointercancel', releaseAttack);
+    this.btnAttack.addEventListener('lostpointercapture', releaseAttack);
 
     this.btnAim.addEventListener('pointerdown', (e) => {
       e.preventDefault();
@@ -245,6 +267,8 @@ export class TouchControlsUI {
     this.btnSwap.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
+      this.attackPointerId = null;
+      this.input.setTouchAttackHeld(false);
       this.input.setTouchAim(false);
       this.input.queueSwapWeapon();
     });
