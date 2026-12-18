@@ -14,6 +14,8 @@ import type { Scene } from '@babylonjs/core/scene';
 import { PLAYER_CONFIG } from '../config/gameConstants';
 import { resolveAssetUrl } from '../config/platform';
 import type { CharacterAssetMode, PlayerLocomotionState } from '../types/events';
+import type { WeaponGripMode } from '../weapons/weaponTypes';
+import type { TwoHandGripNodes } from '../weapons/WeaponVisuals';
 import {
   computeArmCombatTargets,
   quaternionFromUnitVectors,
@@ -25,8 +27,20 @@ import {
   computePostureOffsets,
   matchLocomotionClips,
 } from './characterAnimationMath';
+import {
+  computeRifleBodyPoseLocal,
+  solveTwoBoneIk,
+  stepArmBlendWeight,
+} from './twoBoneIkMath';
 
 const CHARACTER_MAX_LIGHTS = 6;
+const ARM_BLEND_DURATION_SEC = 0.12;
+const RIGHT_ELBOW_POLE_LOCAL: Vec3Like = { x: 0.55, y: -0.92, z: -0.22 };
+const LEFT_ELBOW_POLE_LOCAL: Vec3Like = { x: -0.68, y: -0.92, z: -0.15 };
+
+export interface AvatarCombatPoseInput extends ArmCombatPoseInput {
+  gripMode: WeaponGripMode;
+}
 
 interface CharacterCandidate {
   url: string;
@@ -35,7 +49,7 @@ interface CharacterCandidate {
   verifyHeadFirst: boolean;
 }
 
-interface RightArmChain {
+interface ArmChain {
   upperArm: TransformNode;
   foreArm: TransformNode;
   hand: TransformNode;
@@ -71,19 +85,25 @@ export class CharacterAvatar {
   private hasNativeJump = false;
   private activeState: PlayerLocomotionState = 'idle';
 
-  private rightArmChain: RightArmChain | null = null;
+  private rightArmChain: ArmChain | null = null;
+  private leftArmChain: ArmChain | null = null;
+  private twoHandGripNodes: TwoHandGripNodes | null = null;
   private afterAnimObserver: Observer<Scene> | null = null;
-  private combatPose: ArmCombatPoseInput = {
+
+  private combatPose: AvatarCombatPoseInput = {
     weaponId: 'knife',
+    gripMode: 'melee',
     isAiming: false,
     isReloading: false,
     slashProgress: 0,
     recoilKick: 0,
     aimPitchRad: 0,
   };
+  private rightArmBlend = 0.9;
+  private leftArmBlend = 0;
   private isScopeHidden = false;
 
-  // Scratch math objects to keep per-frame bone posing allocation-free
+  // Scratch math objects to keep per-frame bone posing & 2-bone IK allocation-free
   private readonly scratchParentInv = new Matrix();
   private readonly scratchRotMat = new Matrix();
   private readonly scratchCurrDirWorld = new Vector3();
@@ -98,6 +118,13 @@ export class CharacterAvatar {
   private readonly scratchZAxis = new Vector3();
   private readonly scratchForeDirWorld = new Vector3();
   private readonly scratchUpWorld = new Vector3();
+  private readonly scratchPoleWorld = new Vector3();
+  private readonly scratchGripWorld = new Vector3();
+  private readonly scratchForegripWorld = new Vector3();
+  private readonly scratchIkTarget = new Vector3();
+  private readonly scratchToTarget = new Vector3();
+  private readonly lastLeftTargetWorld = new Vector3();
+  private hasLastLeftTarget = false;
 
   private fallbackJoints: FallbackRigJoints | null = null;
   private proceduralPhase = 0;
@@ -111,7 +138,7 @@ export class CharacterAvatar {
     this.visualRoot = new TransformNode('playerAvatarVisual', scene);
     this.visualRoot.parent = this.postureNode;
 
-    // World-space weapon socket synced directly to the character's right hand palm every frame
+    // World-space weapon socket synced to the right hand (knife/pistol) or rifle shoulder pose (M416)
     this.weaponAttachSocket = new TransformNode('playerWeaponSocket', scene);
     this.weaponAttachSocket.rotationQuaternion = Quaternion.Identity();
 
@@ -124,12 +151,31 @@ export class CharacterAvatar {
     return this.weaponAttachSocket;
   }
 
-  public setCombatPose(pose: ArmCombatPoseInput): void {
+  public setTwoHandGripNodes(nodes: TwoHandGripNodes): void {
+    this.twoHandGripNodes = nodes;
+  }
+
+  public setCombatPose(pose: AvatarCombatPoseInput, dt = 0.016): void {
+    const prevWeapon = this.combatPose.weaponId;
     this.combatPose = pose;
+
+    // Reset right arm blend slightly on weapon swap so the arm eases smoothly over ~0.12s
+    if (pose.weaponId !== prevWeapon) {
+      this.rightArmBlend = Math.min(this.rightArmBlend, 0.35);
+    }
+
+    const isTwoHand = pose.gripMode === 'twoHand';
+    this.rightArmBlend = stepArmBlendWeight(this.rightArmBlend, 1.0, dt, ARM_BLEND_DURATION_SEC);
+    this.leftArmBlend = stepArmBlendWeight(
+      this.leftArmBlend,
+      isTwoHand ? 1.0 : 0.0,
+      dt,
+      ARM_BLEND_DURATION_SEC,
+    );
   }
 
   /**
-   * Hides the third-person character meshes while fully zoomed into the 2X pistol scope
+   * Hides the third-person character meshes while fully zoomed into a scope overlay
    * so the shoulder/head never obscures the optic view.
    */
   public setScopeHidden(hidden: boolean): void {
@@ -266,13 +312,29 @@ export class CharacterAvatar {
     }
 
     this.rightArmChain = this.resolveRightArmBones(container);
+    this.leftArmChain = this.resolveLeftArmBones(container);
   }
 
   /**
    * Locates RightArm, RightForeArm, and RightHand TransformNodes across both Mixamo (Soldier.glb)
    * and standard humanoid GLB rigs (Quaternius UAL).
    */
-  private resolveRightArmBones(container: AssetContainer): RightArmChain | null {
+  private resolveRightArmBones(container: AssetContainer): ArmChain | null {
+    return this.resolveArmBonesForSide(container, 'right');
+  }
+
+  /**
+   * Locates LeftArm, LeftForeArm, and LeftHand TransformNodes across both Mixamo (Soldier.glb)
+   * and standard humanoid GLB rigs (Quaternius UAL).
+   */
+  private resolveLeftArmBones(container: AssetContainer): ArmChain | null {
+    return this.resolveArmBonesForSide(container, 'left');
+  }
+
+  private resolveArmBonesForSide(
+    container: AssetContainer,
+    side: 'left' | 'right',
+  ): ArmChain | null {
     const candidates: TransformNode[] = [];
     const seen = new Set<TransformNode>();
 
@@ -300,22 +362,25 @@ export class CharacterAvatar {
       return null;
     };
 
+    const s = side;
+    const short = side === 'right' ? 'r' : 'l';
+
     const upperArm = findMatch([
-      /right[_:. -]?upper[_:. -]?arm/i,
-      /right[_:. -]?arm$/i,
-      /upper[_:. -]?arm[_:. -]?r$/i,
-      /arm[_:. -]?r$/i,
+      new RegExp(`${s}[_:. -]?upper[_:. -]?arm`, 'i'),
+      new RegExp(`${s}[_:. -]?arm$`, 'i'),
+      new RegExp(`upper[_:. -]?arm[_:. -]?${short}$`, 'i'),
+      new RegExp(`arm[_:. -]?${short}$`, 'i'),
     ]);
     const foreArm = findMatch([
-      /right[_:. -]?fore[_:. -]?arm/i,
-      /right[_:. -]?lower[_:. -]?arm/i,
-      /fore[_:. -]?arm[_:. -]?r$/i,
-      /lower[_:. -]?arm[_:. -]?r$/i,
+      new RegExp(`${s}[_:. -]?fore[_:. -]?arm`, 'i'),
+      new RegExp(`${s}[_:. -]?lower[_:. -]?arm`, 'i'),
+      new RegExp(`fore[_:. -]?arm[_:. -]?${short}$`, 'i'),
+      new RegExp(`lower[_:. -]?arm[_:. -]?${short}$`, 'i'),
     ]);
     const hand = findMatch([
-      /right[_:. -]?hand$/i,
-      /hand[_:. -]?r$/i,
-      /right[_:. -]?hand(?!.*(thumb|index|middle|ring|pinky|end|tip))/i,
+      new RegExp(`${s}[_:. -]?hand$`, 'i'),
+      new RegExp(`hand[_:. -]?${short}$`, 'i'),
+      new RegExp(`${s}[_:. -]?hand(?!.*(thumb|index|middle|ring|pinky|end|tip))`, 'i'),
     ]);
 
     if (upperArm && foreArm && hand) {
@@ -325,15 +390,36 @@ export class CharacterAvatar {
   }
 
   /**
-   * Runs inside scene.onAfterAnimationsObservable so procedural arm aiming/slashing
-   * cleanly overrides the hanging Idle/Run right arm and snaps the weapon directly into the hand.
+   * Runs inside scene.onAfterAnimationsObservable so procedural arm aiming/slashing (1-hand)
+   * and analytic 2-bone IK rifle gripping (2-hand) cleanly override hanging locomotion arms.
    */
   private applyRightArmCombatPoseAndSyncHand(): void {
+    this.root.computeWorldMatrix(true);
+    this.postureNode.computeWorldMatrix(true);
+    this.visualRoot.computeWorldMatrix(true);
+
+    if (this.combatPose.gripMode === 'twoHand') {
+      this.applyTwoHandedRiflePose();
+      return;
+    }
+
+    this.applyOneHandedPose();
+
+    // Smoothly relax the left arm back to locomotion animation over 0.12s after leaving rifle mode
+    if (this.leftArmChain && this.leftArmBlend > 0.001 && this.hasLastLeftTarget) {
+      this.solveArmChainWithTwoBoneIk(
+        this.leftArmChain,
+        this.lastLeftTargetWorld,
+        LEFT_ELBOW_POLE_LOCAL,
+        this.leftArmBlend,
+      );
+    }
+  }
+
+  private applyOneHandedPose(): void {
     const chain = this.rightArmChain;
     if (!chain) {
       // Fallback placement if an unknown GLB has no named arm bones
-      this.root.computeWorldMatrix(true);
-      this.postureNode.computeWorldMatrix(true);
       const yaw = this.currentYaw;
       const sin = Math.sin(yaw);
       const cos = Math.cos(yaw);
@@ -347,18 +433,15 @@ export class CharacterAvatar {
     }
 
     const targets = computeArmCombatTargets(this.combatPose);
-
-    this.root.computeWorldMatrix(true);
-    this.postureNode.computeWorldMatrix(true);
-    this.visualRoot.computeWorldMatrix(true);
+    const weight = targets.blendWeight * this.rightArmBlend;
 
     // Aim upper arm (shoulder -> elbow) in reflection-safe parent-local coordinates
     this.localToWorldDirection(targets.upperDir, this.scratchDesDirWorld);
-    this.aimBoneTowardWorldDir(chain.upperArm, chain.foreArm, this.scratchDesDirWorld, targets.blendWeight);
+    this.aimBoneTowardWorldDir(chain.upperArm, chain.foreArm, this.scratchDesDirWorld, weight);
 
     // Aim forearm (elbow -> hand) after upper arm update
     this.localToWorldDirection(targets.foreDir, this.scratchDesDirWorld);
-    this.aimBoneTowardWorldDir(chain.foreArm, chain.hand, this.scratchDesDirWorld, targets.blendWeight);
+    this.aimBoneTowardWorldDir(chain.foreArm, chain.hand, this.scratchDesDirWorld, weight);
 
     // Refresh final hand & forearm world positions so weapon sits squarely inside the closed palm
     chain.foreArm.computeWorldMatrix(true);
@@ -381,9 +464,130 @@ export class CharacterAvatar {
       handWorld.z + this.scratchForeDirWorld.z * palmOffset,
     );
 
-    // Orient weapon forward (+Z) and up (+Y) cleanly in world space
-    this.localToWorldDirection(targets.weaponForward, this.scratchZAxis);
-    this.localToWorldDirection(targets.weaponUp, this.scratchUpWorld);
+    this.orientWeaponSocket(targets.weaponForward, targets.weaponUp);
+  }
+
+  /**
+   * Positions the rifle across the chest/right shoulder pointing along camera aim pitch,
+   * then solves analytic 2-bone IK for both right (pistol grip) and left (foregrip) arms.
+   */
+  private applyTwoHandedRiflePose(): void {
+    const riflePose = computeRifleBodyPoseLocal({
+      isAiming: this.combatPose.isAiming,
+      isReloading: this.combatPose.isReloading,
+      recoilKick: this.combatPose.recoilKick,
+      aimPitchRad: this.combatPose.aimPitchRad,
+      postureScaleY: this.postureNode.scaling.y,
+    });
+
+    // Place rifle socket in world space at shouldered/chest posture
+    this.localToWorldPoint(riflePose.gripPosition, this.weaponAttachSocket.position);
+    this.orientWeaponSocket(riflePose.forward, riflePose.up);
+    this.weaponAttachSocket.computeWorldMatrix(true);
+
+    // Resolve world-space gripPoint and foregripPoint from the rifle model hierarchy
+    if (this.twoHandGripNodes) {
+      this.refreshWorldMatrixChain(this.twoHandGripNodes.gripPoint);
+      this.refreshWorldMatrixChain(this.twoHandGripNodes.foregripPoint);
+      this.scratchGripWorld.copyFrom(this.twoHandGripNodes.gripPoint.getAbsolutePosition());
+      this.scratchForegripWorld.copyFrom(this.twoHandGripNodes.foregripPoint.getAbsolutePosition());
+    } else {
+      this.scratchGripWorld.copyFrom(this.weaponAttachSocket.position);
+      this.localToWorldDirection(riflePose.forward, this.scratchZAxis);
+      this.scratchForegripWorld
+        .copyFrom(this.weaponAttachSocket.position)
+        .addInPlaceFromFloats(
+          this.scratchZAxis.x * 0.24,
+          this.scratchZAxis.y * 0.24,
+          this.scratchZAxis.z * 0.24,
+        );
+    }
+
+    this.lastLeftTargetWorld.copyFrom(this.scratchForegripWorld);
+    this.hasLastLeftTarget = true;
+
+    if (this.rightArmChain) {
+      this.solveArmChainWithTwoBoneIk(
+        this.rightArmChain,
+        this.scratchGripWorld,
+        RIGHT_ELBOW_POLE_LOCAL,
+        this.rightArmBlend,
+      );
+    }
+
+    if (this.leftArmChain) {
+      this.solveArmChainWithTwoBoneIk(
+        this.leftArmChain,
+        this.scratchForegripWorld,
+        LEFT_ELBOW_POLE_LOCAL,
+        this.leftArmBlend,
+      );
+    }
+  }
+
+  private solveArmChainWithTwoBoneIk(
+    chain: ArmChain,
+    palmTargetWorld: Vector3,
+    poleDirLocal: Vec3Like,
+    blendWeight: number,
+  ): void {
+    if (blendWeight <= 0.001) return;
+
+    chain.upperArm.computeWorldMatrix(true);
+    chain.foreArm.computeWorldMatrix(true);
+    chain.hand.computeWorldMatrix(true);
+
+    const shoulderPos = chain.upperArm.getAbsolutePosition();
+    const elbowPos = chain.foreArm.getAbsolutePosition();
+    const handPos = chain.hand.getAbsolutePosition();
+
+    const upperLength = Vector3.Distance(shoulderPos, elbowPos);
+    const lowerLength = Vector3.Distance(elbowPos, handPos);
+    if (upperLength <= 0.02 || lowerLength <= 0.02) return;
+
+    // Pull wrist target ~5.5cm back from the palm grip point so fingers wrap onto the grip/handguard
+    this.scratchToTarget.copyFrom(palmTargetWorld).subtractInPlace(shoulderPos);
+    const rawDist = this.scratchToTarget.length();
+    if (rawDist > 0.08) {
+      const wristPullback = 0.055;
+      const scale = (rawDist - wristPullback) / rawDist;
+      this.scratchIkTarget.set(
+        shoulderPos.x + this.scratchToTarget.x * scale,
+        shoulderPos.y + this.scratchToTarget.y * scale,
+        shoulderPos.z + this.scratchToTarget.z * scale,
+      );
+    } else {
+      this.scratchIkTarget.copyFrom(palmTargetWorld);
+    }
+
+    this.localToWorldDirection(poleDirLocal, this.scratchPoleWorld);
+
+    const sol = solveTwoBoneIk({
+      shoulder: { x: shoulderPos.x, y: shoulderPos.y, z: shoulderPos.z },
+      target: {
+        x: this.scratchIkTarget.x,
+        y: this.scratchIkTarget.y,
+        z: this.scratchIkTarget.z,
+      },
+      poleDir: {
+        x: this.scratchPoleWorld.x,
+        y: this.scratchPoleWorld.y,
+        z: this.scratchPoleWorld.z,
+      },
+      upperLength,
+      lowerLength,
+    });
+
+    this.scratchDesDirWorld.set(sol.upperDir.x, sol.upperDir.y, sol.upperDir.z);
+    this.aimBoneTowardWorldDir(chain.upperArm, chain.foreArm, this.scratchDesDirWorld, blendWeight);
+
+    this.scratchDesDirWorld.set(sol.foreDir.x, sol.foreDir.y, sol.foreDir.z);
+    this.aimBoneTowardWorldDir(chain.foreArm, chain.hand, this.scratchDesDirWorld, blendWeight);
+  }
+
+  private orientWeaponSocket(localForward: Vec3Like, localUp: Vec3Like): void {
+    this.localToWorldDirection(localForward, this.scratchZAxis);
+    this.localToWorldDirection(localUp, this.scratchUpWorld);
     Vector3.CrossToRef(this.scratchUpWorld, this.scratchZAxis, this.scratchXAxis);
     if (this.scratchXAxis.lengthSquared() < 0.0001) {
       this.scratchXAxis.set(1, 0, 0);
@@ -399,7 +603,26 @@ export class CharacterAvatar {
       this.scratchZAxis,
       this.scratchRotMat,
     );
-    Quaternion.FromRotationMatrixToRef(this.scratchRotMat, this.weaponAttachSocket.rotationQuaternion!);
+    Quaternion.FromRotationMatrixToRef(
+      this.scratchRotMat,
+      this.weaponAttachSocket.rotationQuaternion!,
+    );
+  }
+
+  /**
+   * Forces top-down world matrix computation from the attach socket down to a grip node
+   * so IK reads zero-lag positions on the same frame the weapon socket moves.
+   */
+  private refreshWorldMatrixChain(node: TransformNode): void {
+    const chain: TransformNode[] = [];
+    let curr: TransformNode | null = node;
+    while (curr) {
+      chain.push(curr);
+      curr = curr.parent as TransformNode | null;
+    }
+    for (let i = chain.length - 1; i >= 0; i--) {
+      chain[i].computeWorldMatrix(true);
+    }
   }
 
   private aimBoneTowardWorldDir(
@@ -480,6 +703,17 @@ export class CharacterAvatar {
     return out;
   }
 
+  private localToWorldPoint(local: Vec3Like, out: Vector3): Vector3 {
+    const sin = Math.sin(this.currentYaw);
+    const cos = Math.cos(this.currentYaw);
+    out.set(
+      this.root.position.x + local.z * sin + local.x * cos,
+      this.root.position.y + local.y,
+      this.root.position.z + local.z * cos - local.x * sin,
+    );
+    return out;
+  }
+
   private mapAnimationGroups(groups: AnimationGroup[]): void {
     for (const group of groups) {
       group.stop();
@@ -553,6 +787,7 @@ export class CharacterAvatar {
     this.container?.dispose();
     this.container = null;
     this.rightArmChain = null;
+    this.leftArmChain = null;
     this.meshes.length = 0;
     this.animMap.clear();
     this.animWeights.clear();
@@ -691,6 +926,11 @@ export class CharacterAvatar {
       foreArm: rightArm.elbow,
       hand: rightArm.hand,
     };
+    this.leftArmChain = {
+      upperArm: leftArm.shoulder,
+      foreArm: leftArm.elbow,
+      hand: leftArm.hand,
+    };
 
     this.fallbackJoints = {
       pelvis,
@@ -749,13 +989,21 @@ export class CharacterAvatar {
     j.torso.rotation.x = lerp(j.torso.rotation.x, targetTorsoPitch);
     j.head.rotation.x = lerp(j.head.rotation.x, -targetTorsoPitch * 0.65);
 
+    // Restore Euler arm swing on the fallback rig once the left arm finishes relaxing from two-hand IK
+    if (this.leftArmBlend <= 0.001) {
+      j.leftShoulder.rotationQuaternion = null;
+      j.leftElbow.rotationQuaternion = null;
+    }
+
     if (isAirborne) {
       j.leftHip.rotation.x = lerp(j.leftHip.rotation.x, -0.45);
       j.rightHip.rotation.x = lerp(j.rightHip.rotation.x, 0.25);
       j.leftKnee.rotation.x = lerp(j.leftKnee.rotation.x, 0.75);
       j.rightKnee.rotation.x = lerp(j.rightKnee.rotation.x, 0.35);
-      j.leftShoulder.rotation.x = lerp(j.leftShoulder.rotation.x, -0.4);
-      j.leftElbow.rotation.x = lerp(j.leftElbow.rotation.x, -0.6);
+      if (this.leftArmBlend <= 0.001) {
+        j.leftShoulder.rotation.x = lerp(j.leftShoulder.rotation.x, -0.4);
+        j.leftElbow.rotation.x = lerp(j.leftElbow.rotation.x, -0.6);
+      }
       return;
     }
 
@@ -767,9 +1015,11 @@ export class CharacterAvatar {
     j.leftKnee.rotation.x = lerp(j.leftKnee.rotation.x, crouchKneeBend + Math.max(0, -c) * strideAmp * 0.95);
     j.rightKnee.rotation.x = lerp(j.rightKnee.rotation.x, crouchKneeBend + Math.max(0, c) * strideAmp * 0.95);
 
-    j.leftShoulder.rotation.x = lerp(j.leftShoulder.rotation.x, -s * armAmp);
-    const elbowBend = isSprinting ? -1.1 : -0.35;
-    j.leftElbow.rotation.x = lerp(j.leftElbow.rotation.x, elbowBend);
+    if (this.leftArmBlend <= 0.001) {
+      j.leftShoulder.rotation.x = lerp(j.leftShoulder.rotation.x, -s * armAmp);
+      const elbowBend = isSprinting ? -1.1 : -0.35;
+      j.leftElbow.rotation.x = lerp(j.leftElbow.rotation.x, elbowBend);
+    }
   }
 
   public getActiveState(): PlayerLocomotionState {
