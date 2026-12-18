@@ -12,8 +12,9 @@ import type { WeaponId } from './weaponTypes';
 const CHARACTER_MAX_LIGHTS = 6;
 
 /**
- * Lightweight third-person weapon meshes (Survival Knife & 9mm Pistol),
+ * Hand-anchored third-person weapon meshes (Survival Knife & 9mm Pistol),
  * collectible Back Study pickup visual, and zero-light tracer/flash/spark FX.
+ * Arm slash swing and aim/recoil posture are driven by CharacterAvatar's right-arm bones.
  */
 export class WeaponVisuals {
   private readonly weaponRoot: TransformNode;
@@ -30,7 +31,7 @@ export class WeaponVisuals {
   private pickupTime = 0;
 
   private slashTimer = 0;
-  private readonly slashDuration = 0.26;
+  private readonly slashDuration = 0.32;
   private pistolRecoilKick = 0;
   private muzzleFlashTimer = 0;
   private tracerTimer = 0;
@@ -45,15 +46,15 @@ export class WeaponVisuals {
     this.weaponRoot.parent = attachSocket;
 
     const steelMat = new PBRMaterial('weaponSteelMat', scene);
-    steelMat.albedoColor = new Color3(0.62, 0.65, 0.7);
-    steelMat.roughness = 0.34;
-    steelMat.metallic = 0.85;
+    steelMat.albedoColor = new Color3(0.72, 0.76, 0.82);
+    steelMat.roughness = 0.3;
+    steelMat.metallic = 0.86;
     steelMat.maxSimultaneousLights = CHARACTER_MAX_LIGHTS;
 
     const gunmetalMat = new PBRMaterial('weaponGunmetalMat', scene);
-    gunmetalMat.albedoColor = new Color3(0.18, 0.2, 0.22);
-    gunmetalMat.roughness = 0.42;
-    gunmetalMat.metallic = 0.78;
+    gunmetalMat.albedoColor = new Color3(0.22, 0.24, 0.28);
+    gunmetalMat.roughness = 0.38;
+    gunmetalMat.metallic = 0.8;
     gunmetalMat.maxSimultaneousLights = CHARACTER_MAX_LIGHTS;
 
     const gripMat = new PBRMaterial('weaponGripMat', scene);
@@ -62,7 +63,7 @@ export class WeaponVisuals {
     gripMat.metallic = 0.08;
     gripMat.maxSimultaneousLights = CHARACTER_MAX_LIGHTS;
 
-    // 1. Survival Knife (pointing forward along +Z in attach socket space)
+    // 1. Survival Knife — grip centered at (0,0,0) directly inside the palm
     this.knifeNode = new TransformNode('survivalKnifeNode', scene);
     this.knifeNode.parent = this.weaponRoot;
 
@@ -77,7 +78,7 @@ export class WeaponVisuals {
 
     const knifeGuard = MeshBuilder.CreateBox(
       'knifeGuard',
-      { width: 0.07, height: 0.024, depth: 0.018 },
+      { width: 0.072, height: 0.024, depth: 0.018 },
       scene,
     );
     knifeGuard.parent = this.knifeNode;
@@ -87,42 +88,54 @@ export class WeaponVisuals {
 
     const knifeBlade = MeshBuilder.CreateBox(
       'knifeBlade',
-      { width: 0.014, height: 0.036, depth: 0.22 },
+      { width: 0.014, height: 0.038, depth: 0.24 },
       scene,
     );
     knifeBlade.parent = this.knifeNode;
-    knifeBlade.position.z = 0.185;
+    knifeBlade.position.z = 0.195;
     knifeBlade.material = steelMat;
     knifeBlade.isPickable = false;
 
-    // 2. 9mm Tactical Pistol (hidden until equipped)
+    // 2. 9mm Tactical Pistol with mini 2X optic rail — grip centered at (0,0,0) directly inside the palm
     this.pistolNode = new TransformNode('tacticalPistolNode', scene);
     this.pistolNode.parent = this.weaponRoot;
 
-    const pistolSlide = MeshBuilder.CreateBox(
-      'pistolSlide',
-      { width: 0.038, height: 0.052, depth: 0.22 },
-      scene,
-    );
-    pistolSlide.parent = this.pistolNode;
-    pistolSlide.position.set(0, 0.04, 0.08);
-    pistolSlide.material = gunmetalMat;
-    pistolSlide.isPickable = false;
-
     const pistolGrip = MeshBuilder.CreateBox(
       'pistolGrip',
-      { width: 0.034, height: 0.11, depth: 0.052 },
+      { width: 0.036, height: 0.115, depth: 0.052 },
       scene,
     );
     pistolGrip.parent = this.pistolNode;
-    pistolGrip.position.set(0, -0.025, 0.0);
+    pistolGrip.position.set(0, -0.01, -0.005);
     pistolGrip.rotation.x = -0.22;
     pistolGrip.material = gripMat;
     pistolGrip.isPickable = false;
 
+    const pistolSlide = MeshBuilder.CreateBox(
+      'pistolSlide',
+      { width: 0.04, height: 0.052, depth: 0.24 },
+      scene,
+    );
+    pistolSlide.parent = this.pistolNode;
+    pistolSlide.position.set(0, 0.055, 0.085);
+    pistolSlide.material = gunmetalMat;
+    pistolSlide.isPickable = false;
+
+    // Compact 2X tactical scope tube mounted on top of the pistol slide
+    const pistolScope = MeshBuilder.CreateCylinder(
+      'pistolScope2xTube',
+      { diameter: 0.032, height: 0.11, tessellation: 10 },
+      scene,
+    );
+    pistolScope.parent = this.pistolNode;
+    pistolScope.position.set(0, 0.098, 0.075);
+    pistolScope.rotation.x = Math.PI * 0.5;
+    pistolScope.material = gunmetalMat;
+    pistolScope.isPickable = false;
+
     this.muzzlePoint = new TransformNode('pistolMuzzlePoint', scene);
     this.muzzlePoint.parent = this.pistolNode;
-    this.muzzlePoint.position.set(0, 0.045, 0.21);
+    this.muzzlePoint.position.set(0, 0.058, 0.22);
 
     // Zero-light emissive muzzle flash mesh (never impacts world 5-light budget)
     const flashMat = new StandardMaterial('muzzleFlashMat', scene);
@@ -143,7 +156,7 @@ export class WeaponVisuals {
     this.muzzleFlashMesh.isPickable = false;
     this.muzzleFlashMesh.isVisible = false;
 
-    // 3. Pooled Bullet Tracer & Impact Spark (1 draw call each only while firing)
+    // 3. Pooled Bullet Tracer & Impact Spark
     const tracerMat = new StandardMaterial('bulletTracerMat', scene);
     tracerMat.disableLighting = true;
     tracerMat.emissiveColor = new Color3(1.0, 0.92, 0.62);
@@ -193,6 +206,15 @@ export class WeaponVisuals {
     this.slashTimer = this.slashDuration;
   }
 
+  public getSlashProgress(): number {
+    if (this.slashTimer <= 0) return 0;
+    return Math.max(0, Math.min(1, 1 - this.slashTimer / this.slashDuration));
+  }
+
+  public getRecoilKick(): number {
+    return this.pistolRecoilKick;
+  }
+
   public triggerPistolFire(hitPoint: Vector3, showSpark: boolean): void {
     this.pistolRecoilKick = 1.0;
     this.muzzleFlashTimer = 0.048;
@@ -202,7 +224,6 @@ export class WeaponVisuals {
     this.muzzlePoint.computeWorldMatrix(true);
     const start = this.muzzlePoint.getAbsolutePosition();
 
-    // Orient reusable tracer between pistol muzzle and impact point
     this.scratchDir.copyFrom(hitPoint).subtractInPlace(start);
     const length = Math.max(0.2, this.scratchDir.length());
     Vector3.LerpToRef(start, hitPoint, 0.5, this.scratchMid);
@@ -240,34 +261,21 @@ export class WeaponVisuals {
     this.pickupGlowRing = null;
   }
 
-  public update(dt: number, isAiming: boolean, isReloading: boolean): void {
-    // 1. Knife slash swing animation
+  public update(dt: number, _isAiming: boolean, _isReloading: boolean): void {
+    // 1. Advance slash timer (arm bone pose in CharacterAvatar drives the actual swing)
     if (this.slashTimer > 0) {
       this.slashTimer = Math.max(0, this.slashTimer - dt);
-      const progress = 1 - this.slashTimer / this.slashDuration;
-      const swing = Math.sin(progress * Math.PI);
-      this.knifeNode.position.set(-0.22 * swing, 0.04 * swing, 0.24 * swing);
-      this.knifeNode.rotation.set(0.35 * swing, -1.35 * swing + 0.35, -0.55 * swing);
+      const progress = this.getSlashProgress();
+      // Subtle wrist roll inside the fist while the full arm swings
+      this.knifeNode.rotation.z = -0.35 * Math.sin(progress * Math.PI);
     } else {
-      const restBlend = 1 - Math.exp(-14 * dt);
-      this.knifeNode.position.x += (0 - this.knifeNode.position.x) * restBlend;
-      this.knifeNode.position.y += (0 - this.knifeNode.position.y) * restBlend;
-      this.knifeNode.position.z += (0 - this.knifeNode.position.z) * restBlend;
-      this.knifeNode.rotation.x += (0 - this.knifeNode.rotation.x) * restBlend;
-      this.knifeNode.rotation.y += (0 - this.knifeNode.rotation.y) * restBlend;
-      this.knifeNode.rotation.z += (0 - this.knifeNode.rotation.z) * restBlend;
+      this.knifeNode.rotation.z += (0 - this.knifeNode.rotation.z) * (1 - Math.exp(-14 * dt));
     }
 
-    // 2. Pistol aiming posture, recoil recovery & reload dip
-    this.pistolRecoilKick = Math.max(0, this.pistolRecoilKick - dt * 9.5);
-    const targetZ = (isAiming ? 0.14 : 0.04) - this.pistolRecoilKick * 0.065;
-    const targetY = (isAiming ? 0.14 : 0.02) - (isReloading ? 0.18 : 0);
-    const targetPitch = (isReloading ? 0.72 : 0) - this.pistolRecoilKick * 0.24;
-
-    const pBlend = 1 - Math.exp(-16 * dt);
-    this.pistolNode.position.z += (targetZ - this.pistolNode.position.z) * pBlend;
-    this.pistolNode.position.y += (targetY - this.pistolNode.position.y) * pBlend;
-    this.pistolNode.rotation.x += (targetPitch - this.pistolNode.rotation.x) * pBlend;
+    // 2. Subtle in-hand pistol slide/wrist recoil kick (arm bone pose drives main aim/recoil/reload)
+    this.pistolRecoilKick = Math.max(0, this.pistolRecoilKick - dt * 8.5);
+    this.pistolNode.rotation.x = -this.pistolRecoilKick * 0.14;
+    this.pistolNode.position.z = -this.pistolRecoilKick * 0.025;
 
     // 3. Muzzle flash, tracer & impact spark decay
     if (this.muzzleFlashTimer > 0) {
@@ -294,7 +302,7 @@ export class WeaponVisuals {
       }
     }
 
-    // 4. Subtle pulse on the Back Study Desk collectible pistol ring so players spot it with flashlight
+    // 4. Subtle pulse on the Back Study Desk collectible pistol ring
     if (this.pickupGlowRing) {
       this.pickupTime += dt;
       const pulse = 0.92 + Math.sin(this.pickupTime * 3.4) * 0.1;
@@ -316,7 +324,6 @@ export class WeaponVisuals {
 
     const gunPivot = new TransformNode('studyPistolMeshPivot', scene);
     gunPivot.parent = root;
-    // Resting flat on its side on the Back Study wooden desk
     gunPivot.rotationQuaternion = Quaternion.RotationYawPitchRoll(0.52, 0, Math.PI * 0.5);
     gunPivot.position.y = 0.03;
 
