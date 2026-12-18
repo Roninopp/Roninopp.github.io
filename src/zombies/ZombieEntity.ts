@@ -30,6 +30,7 @@ export class ZombieEntity implements DamageableTarget {
   private readonly rig: ZombieRigInstance;
   private readonly colliderNode: TransformNode;
   private readonly colliderShape: PhysicsShapeCapsule;
+  private readonly headTiltSign: number;
   private stats: ZombieArchetypeStats;
 
   private state: ZombieBehaviorState = 'dormant';
@@ -52,6 +53,7 @@ export class ZombieEntity implements DamageableTarget {
     this.id = id;
     this.library = library;
     this.stats = ZOMBIE_ARCHETYPES[archetype];
+    this.headTiltSign = Math.random() < 0.5 ? -1 : 1;
 
     this.rig = library.createRigInstance(
       id,
@@ -269,13 +271,15 @@ export class ZombieEntity implements DamageableTarget {
   }
 
   private updateFullAnimation(dt: number, isMoving: boolean): void {
-    const speedFactor = this.stats.archetype === 'runner' ? 8.2 : 4.8;
+    const isRunner = this.stats.archetype === 'runner';
+    const speedFactor = isRunner ? 8.4 : 4.4;
     this.animPhase += dt * (isMoving ? speedFactor : 2.2);
-    const s = Math.sin(this.animPhase);
-    const c = Math.cos(this.animPhase);
 
     if (this.state === 'stagger') {
       this.rig.torso.rotation.x = -0.32;
+      this.rig.torso.rotation.z = this.headTiltSign * 0.08;
+      this.rig.head.rotation.x = -0.18;
+      this.rig.head.rotation.z = this.headTiltSign * 0.24;
       this.rig.leftArm.rotation.x = -0.6;
       this.rig.rightArm.rotation.x = -0.6;
       return;
@@ -283,34 +287,71 @@ export class ZombieEntity implements DamageableTarget {
 
     if (this.state === 'attack') {
       const lunge = Math.sin((1 - this.attackWindupTimer / 0.48) * Math.PI);
-      this.rig.torso.rotation.x = 0.28 + lunge * 0.26;
+      this.rig.torso.rotation.x = (isRunner ? 0.4 : 0.28) + lunge * 0.26;
+      this.rig.torso.rotation.z = 0;
       this.rig.leftArm.rotation.x = -1.65 - lunge * 0.45;
       this.rig.rightArm.rotation.x = -1.65 - lunge * 0.45;
       this.rig.head.rotation.x = -0.15;
+      this.rig.head.rotation.z = this.headTiltSign * 0.16;
       return;
     }
 
-    const stride = isMoving ? (this.stats.archetype === 'runner' ? 0.68 : 0.44) : 0.04;
-    this.rig.pelvis.position.y = 0.84 + Math.abs(c) * 0.05;
-    this.rig.torso.rotation.x = this.stats.archetype === 'runner' ? 0.28 : 0.16;
-    this.rig.torso.rotation.z = s * 0.08;
-    this.rig.head.rotation.z = -s * 0.12;
+    if (isRunner) {
+      // Aggressive forward lean & driving stride for Runners
+      const s = Math.sin(this.animPhase);
+      const c = Math.cos(this.animPhase);
+      const stride = isMoving ? 0.72 : 0.05;
+
+      this.rig.pelvis.position.y = 0.82 + Math.abs(c) * 0.06;
+      this.rig.torso.rotation.x = isMoving ? 0.44 + Math.abs(c) * 0.06 : 0.34;
+      this.rig.torso.rotation.z = s * 0.06;
+      this.rig.head.rotation.x = -0.24;
+      this.rig.head.rotation.z = this.headTiltSign * 0.15 + s * 0.06;
+
+      this.rig.leftArm.rotation.x = -1.46 + s * 0.28;
+      this.rig.rightArm.rotation.x = -1.54 - s * 0.28;
+      this.rig.leftLeg.rotation.x = s * stride;
+      this.rig.rightLeg.rotation.x = -s * stride;
+      return;
+    }
+
+    // Uneven step timing for Shamblers: quick heavy lunge followed by a dragging step
+    const warpedPhase = this.animPhase + 0.44 * Math.sin(this.animPhase);
+    const lurchS = Math.sin(warpedPhase);
+    const lurchC = Math.cos(warpedPhase);
+
+    this.rig.pelvis.position.y = 0.82 + (isMoving ? Math.max(0, lurchC) * 0.065 : Math.abs(lurchC) * 0.015);
+    this.rig.torso.rotation.x = 0.18 + (isMoving ? Math.max(0, lurchS) * 0.1 : 0);
+    this.rig.torso.rotation.z = lurchS * 0.12 + this.headTiltSign * 0.05;
+    this.rig.head.rotation.x = 0.08 + Math.max(0, -lurchC) * 0.08;
+    this.rig.head.rotation.z = this.headTiltSign * 0.26 - lurchS * 0.09;
 
     // Outstretched zombie grasping arms with eerie uneven sway
-    this.rig.leftArm.rotation.x = -1.28 + s * 0.18;
-    this.rig.rightArm.rotation.x = -1.36 - s * 0.18;
-    this.rig.leftLeg.rotation.x = s * stride;
-    this.rig.rightLeg.rotation.x = -s * stride;
+    this.rig.leftArm.rotation.x = -1.26 + lurchS * 0.22;
+    this.rig.rightArm.rotation.x = -1.4 - lurchS * 0.16;
+    if (isMoving) {
+      this.rig.leftLeg.rotation.x = lurchS * 0.46;
+      this.rig.rightLeg.rotation.x = -lurchS * 0.32 - 0.08;
+    } else {
+      this.rig.leftLeg.rotation.x = 0.03;
+      this.rig.rightLeg.rotation.x = -0.03;
+    }
   }
 
   private updateMidLodAnimation(dt: number): void {
-    this.animPhase += dt * 4.5;
-    const s = Math.sin(this.animPhase);
-    this.rig.torso.rotation.x = 0.2;
-    this.rig.leftArm.rotation.x = -1.3;
-    this.rig.rightArm.rotation.x = -1.3;
-    this.rig.leftLeg.rotation.x = s * 0.42;
-    this.rig.rightLeg.rotation.x = -s * 0.42;
+    const isRunner = this.stats.archetype === 'runner';
+    this.animPhase += dt * (isRunner ? 7.2 : 4.2);
+    const phase = isRunner ? this.animPhase : this.animPhase + 0.38 * Math.sin(this.animPhase);
+    const s = Math.sin(phase);
+
+    this.rig.torso.rotation.x = isRunner ? 0.42 : 0.2;
+    this.rig.torso.rotation.z = isRunner ? 0 : s * 0.09;
+    this.rig.head.rotation.x = isRunner ? -0.2 : 0.06;
+    this.rig.head.rotation.z = this.headTiltSign * (isRunner ? 0.14 : 0.24);
+    this.rig.leftArm.rotation.x = -1.35;
+    this.rig.rightArm.rotation.x = -1.35;
+    this.rig.leftLeg.rotation.x = s * (isRunner ? 0.6 : 0.4);
+    this.rig.rightLeg.rotation.x = -s * (isRunner ? 0.6 : 0.32);
   }
 
   public dispose(): void {
