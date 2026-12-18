@@ -133,7 +133,7 @@ export class PlayerController {
     const { speed, isSprinting, isWalking } = selectMovementSpeed({
       moveMagnitude: input.moveMagnitude,
       isCrouching: this.isCrouching,
-      wantsSprint: input.wantsSprint && !faceCameraForward,
+      wantsSprint: input.wantsSprint && !input.wantsAim,
       canSprint: this.vitals.canSprint(),
       forceWalk: input.forceWalk || input.wantsAim,
     });
