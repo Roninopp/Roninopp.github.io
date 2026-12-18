@@ -123,8 +123,10 @@ export function selectNearestShadowProps<T extends ShadowCandidate>(
 }
 
 /**
- * Generates the deterministic Deadfall roadblock & landmark layout:
+ * Generates the deterministic Deadfall roadblock, driveable vehicle & landmark layout:
  * - Preserves player spawn at (-2.4, -2), abandoned house footprint, and a >= 4.0m gap along the road.
+ * - Marks 2 driveable cars (Vehicle_Sports near spawn, Vehicle_Pickup at the roadside junkyard);
+ *   all wrecked vehicles remain static props.
  * - Includes 4 roadblock clusters, shipping containers beside the road, 3 flickering street lamps,
  *   blood decals on asphalt, roadside trash/barrels/pallets, and the distant Water Tower landmark.
  */
@@ -145,6 +147,7 @@ export function generateDeterministicWorldLayout(seed = WORLD_LAYOUT_SEED): {
       scale?: number;
       treeClearRadius?: number;
       registerLampLight?: boolean;
+      driveable?: boolean;
     },
   ): void => {
     const def = WORLD_PROP_CATALOG[id];
@@ -163,8 +166,15 @@ export function generateDeterministicWorldLayout(seed = WORLD_LAYOUT_SEED): {
       scale,
       treeClearRadius: options?.treeClearRadius ?? defaultClear,
       registerLampLight: options?.registerLampLight ?? false,
+      driveable: options?.driveable ?? false,
     });
   };
+
+  // --- DRIVEABLE VEHICLES (Dynamic Havok bodies; wrecks below remain static) ---
+  // 1. Driveable Sports Car parked on the east lane near player spawn (-2.4, -2.0), facing north
+  addProp('Vehicle_Sports', 2.65, -5.6, 0, { driveable: true, treeClearRadius: 4.5 });
+  // 2. Driveable Pickup Truck parked in the west-side junkyard clearing beside tires, pallets & barrels
+  addProp('Vehicle_Pickup', -9.6, 11.8, 0.15, { driveable: true, treeClearRadius: 5.5 });
 
   // --- CLUSTER 1: South Evacuation Roadblock (z ~ -18 to -11, East side blocked -> West lane > 4.4m open) ---
   addProp('Vehicle_Sports', 3.05, -14.8, 0.24 + jitter(0.03));
@@ -180,7 +190,7 @@ export function generateDeterministicWorldLayout(seed = WORLD_LAYOUT_SEED): {
   addProp('TrashBag_1', -5.3, -14.8, jitter(Math.PI));
   addProp('Blood_1', -0.2, -13.6, jitter(Math.PI));
 
-  // --- CLUSTER 2: House Approach & Roadside Wreckage (z ~ 4 to 10, clear of spawn (-2.4,-2) & house) ---
+  // --- CLUSTER 2: House Approach & Roadside Junkyard (z ~ 4 to 10, clear of spawn (-2.4,-2) & house) ---
   addProp('Vehicle_Pickup', 3.1, 4.9, -0.22 + jitter(0.03));
   addProp('TrafficCone_1', 1.35, 1.9, jitter(0.5));
   addProp('TrafficCone_2', 1.55, 8.1, jitter(0.5));
