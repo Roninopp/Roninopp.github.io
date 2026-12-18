@@ -99,7 +99,8 @@ export class PlayerController {
     const safeDt = Math.min(Math.max(dt, 0.0001), WORLD_CONFIG.MAX_DELTA_SECONDS);
 
     if (this.vitals.isDead()) {
-      this.respawn();
+      this.currentVelocity.set(0, 0, 0);
+      this.lastHorizontalSpeed = 0;
       return;
     }
 
