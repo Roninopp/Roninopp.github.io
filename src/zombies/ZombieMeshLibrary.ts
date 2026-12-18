@@ -319,6 +319,17 @@ export class ZombieMeshLibrary {
     const tex = new DynamicTexture('zombieHorrorAtlasTex', { width: 128, height: 128 }, scene, true);
     const ctx = tex.getContext();
 
+    // Helper using save/translate/scale/arc so it matches Babylon's ICanvasRenderingContext
+    const fillEllipse = (cx: number, cy: number, rx: number, ry: number): void => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(rx, ry);
+      ctx.beginPath();
+      ctx.arc(0, 0, 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+
     // Neutral bright bases let each material's albedoColor + instanced color tint accurately
     ctx.fillStyle = '#e6e8e4';
     ctx.fillRect(0, 0, 128, 64);
@@ -343,16 +354,12 @@ export class ZombieMeshLibrary {
 
     // 1. Top-Left (0..64, 0..64): Zombie Face — sunken dark eye sockets + bloody mouth & chin drips
     ctx.fillStyle = 'rgba(28, 26, 28, 0.72)';
-    ctx.beginPath();
-    ctx.ellipse(19, 25, 9, 6, 0, 0, Math.PI * 2);
-    ctx.ellipse(45, 25, 9, 6, 0, 0, Math.PI * 2);
-    ctx.fill();
+    fillEllipse(19, 25, 9, 6);
+    fillEllipse(45, 25, 9, 6);
 
     // Blood smear halo around mouth & jaw (bright red multiplies with sickly albedo into dried blood)
     ctx.fillStyle = 'rgba(255, 18, 16, 0.92)';
-    ctx.beginPath();
-    ctx.ellipse(32, 47, 16, 9, 0, 0, Math.PI * 2);
-    ctx.fill();
+    fillEllipse(32, 47, 16, 9);
 
     // Jagged dark blood drips down the chin
     const chinDrips: Array<[number, number, number, number]> = [
@@ -383,19 +390,15 @@ export class ZombieMeshLibrary {
 
     // Primary chest/collar blood soak patch
     ctx.fillStyle = 'rgba(255, 20, 18, 0.92)';
-    ctx.beginPath();
-    ctx.ellipse(30, 84, 15, 13, 0.22, 0, Math.PI * 2);
-    ctx.ellipse(22, 97, 10, 9, -0.25, 0, Math.PI * 2);
-    ctx.ellipse(42, 94, 8, 11, 0.15, 0, Math.PI * 2);
-    ctx.fill();
+    fillEllipse(30, 84, 15, 13);
+    fillEllipse(22, 97, 10, 9);
+    fillEllipse(42, 94, 8, 11);
 
     // Darker coagulated blood core & secondary gut splatter
     ctx.fillStyle = 'rgba(135, 10, 10, 0.85)';
-    ctx.beginPath();
-    ctx.ellipse(31, 86, 8, 7, 0.1, 0, Math.PI * 2);
-    ctx.ellipse(24, 112, 7, 5, -0.2, 0, Math.PI * 2);
-    ctx.ellipse(45, 108, 5, 6, 0.3, 0, Math.PI * 2);
-    ctx.fill();
+    fillEllipse(31, 86, 8, 7);
+    fillEllipse(24, 112, 7, 5);
+    fillEllipse(45, 108, 5, 6);
 
     // 3. Bottom-Right (64..128, 64..128): Dirty rags back/sides/legs with minor torn fabric & specks
     ctx.fillStyle = 'rgba(38, 35, 38, 0.35)';
