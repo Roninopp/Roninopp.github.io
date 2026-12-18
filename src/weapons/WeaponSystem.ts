@@ -147,6 +147,23 @@ export class WeaponSystem {
     };
   }
 
+  public addReserveAmmo(rounds: number): void {
+    if (!this.hasPistol || rounds <= 0) return;
+    this.pistolReserve = Math.min(96, this.pistolReserve + Math.floor(rounds));
+  }
+
+  public resetForRespawn(): void {
+    this.isReloading = false;
+    this.reloadTimer = 0;
+    this.isAiming = false;
+    this.cooldownTimer = 0;
+    this.bloomLevel = 0;
+    if (this.hasPistol) {
+      this.pistolMag = COMBAT_CONFIG.PISTOL_MAG_SIZE;
+      this.pistolReserve = Math.max(this.pistolReserve, COMBAT_CONFIG.PISTOL_START_RESERVE);
+    }
+  }
+
   public equipWeapon(id: WeaponId): boolean {
     if (id === 'pistol' && !this.hasPistol) return false;
     if (this.activeWeapon === id) return true;
