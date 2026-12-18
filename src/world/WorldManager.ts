@@ -17,7 +17,9 @@ import type { InteractPromptPayload, WorldZoneName } from '../types/events';
 import { AbandonedHouseBuilder } from './AbandonedHouseBuilder';
 import { EnvironmentPropsBuilder } from './EnvironmentPropsBuilder';
 import { NightAtmosphereSystem } from './NightAtmosphereSystem';
+import { PropLibrary } from './PropLibrary';
 import { WeatherSystem } from './WeatherSystem';
+import { generateDeterministicWorldLayout } from './worldLayoutMath';
 import { stepTransitionFactor } from './zoneLightingMath';
 
 const MAX_TEST_CRATES = 12;
@@ -28,6 +30,7 @@ export class WorldManager {
   private readonly atmosphere: NightAtmosphereSystem;
   private readonly houseBuilder: AbandonedHouseBuilder;
   private readonly propsBuilder: EnvironmentPropsBuilder;
+  private readonly propLibrary: PropLibrary;
   private weatherSystem: WeatherSystem | null = null;
   private puddleMesh: Mesh | null = null;
 
@@ -43,9 +46,10 @@ export class WorldManager {
     this.atmosphere = new NightAtmosphereSystem(scene);
     this.houseBuilder = new AbandonedHouseBuilder(scene);
     this.propsBuilder = new EnvironmentPropsBuilder(scene);
+    this.propLibrary = new PropLibrary(scene);
   }
 
-  public build(preset: GraphicsPreset): void {
+  public async build(preset: GraphicsPreset): Promise<void> {
     this.atmosphere.build(preset);
     this.createGroundAndRoad();
     this.createRainPuddles();
@@ -54,9 +58,33 @@ export class WorldManager {
     this.registerShadowCasters(houseResult.shadowCasters);
     this.flashlightShadowCasters.push(...houseResult.flashlightShadowCasters);
 
-    const propsResult = this.propsBuilder.build(preset.maxTreeInstances);
-    this.registerShadowCasters(propsResult.shadowCasters);
-    this.flashlightShadowCasters.push(...propsResult.flashlightShadowCasters);
+    // Deterministic glTF roadblocks, vehicles, containers, decals, flickering lamps & water tower
+    const layout = generateDeterministicWorldLayout();
+    this.propsBuilder.build(preset.maxTreeInstances, layout.treeExclusions);
+
+    const propResult = await this.propLibrary.loadAndPlaceLayout(layout.placements);
+    this.flashlightShadowCasters.push(...propResult.flashlightShadowCasters);
+
+    // Reuse NightAtmosphereSystem's pooled flickering lamp system (zero extra scene lights)
+    for (const lamp of propResult.lampFixtures) {
+      this.atmosphere.addLampFixture(
+        lamp.id,
+        lamp.basePosition,
+        lamp.bulbHeight,
+        4.4,
+        24,
+        lamp.phaseOffset,
+        false,
+      );
+    }
+
+    // Activate moon shadows on the nearest props around player spawn (-2.4, -2.0)
+    this.propLibrary.updateNearestMoonShadows(
+      new Vector3(-2.4, 0, -2.0),
+      (mesh) => this.atmosphere.addShadowCaster(mesh),
+      (mesh) => this.atmosphere.removeShadowCaster(mesh),
+      true,
+    );
 
     this.weatherSystem = new WeatherSystem(this.scene, houseResult.roofBounds);
     this.weatherSystem.build(preset);
@@ -70,6 +98,11 @@ export class WorldManager {
     this.interiorBlend = stepTransitionFactor(this.interiorBlend, inside ? 1 : 0, dt, 2.2);
 
     this.houseBuilder.update(dt);
+    this.propLibrary.updateNearestMoonShadows(
+      playerFeetPos,
+      (mesh) => this.atmosphere.addShadowCaster(mesh),
+      (mesh) => this.atmosphere.removeShadowCaster(mesh),
+    );
     const lightningFlash = this.weatherSystem?.update(dt, playerFeetPos) ?? 0;
     this.atmosphere.update(dt, this.interiorBlend, lightningFlash, playerFeetPos);
   }
@@ -377,6 +410,7 @@ export class WorldManager {
     this.weatherSystem = null;
     this.puddleMesh?.dispose();
     this.puddleMesh = null;
+    this.propLibrary.dispose();
     this.propsBuilder.dispose();
     this.houseBuilder.dispose();
     for (const item of this.testCrates) {
@@ -388,4 +422,3 @@ export class WorldManager {
     this.atmosphere.dispose();
   }
 }
-
