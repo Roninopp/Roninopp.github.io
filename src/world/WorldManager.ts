@@ -14,6 +14,8 @@ import '@babylonjs/core/Meshes/thinInstanceMesh';
 import { WORLD_CONFIG } from '../config/gameConstants';
 import type { GraphicsPreset } from '../config/graphicsPresets';
 import type { InteractPromptPayload, WorldZoneName } from '../types/events';
+import { VehicleManager } from '../vehicles/VehicleManager';
+import type { VehicleControlInput } from '../vehicles/vehicleTypes';
 import { AbandonedHouseBuilder } from './AbandonedHouseBuilder';
 import { EnvironmentPropsBuilder } from './EnvironmentPropsBuilder';
 import { NightAtmosphereSystem } from './NightAtmosphereSystem';
@@ -31,6 +33,7 @@ export class WorldManager {
   private readonly houseBuilder: AbandonedHouseBuilder;
   private readonly propsBuilder: EnvironmentPropsBuilder;
   private readonly propLibrary: PropLibrary;
+  private readonly vehicleManager: VehicleManager;
   private weatherSystem: WeatherSystem | null = null;
   private puddleMesh: Mesh | null = null;
 
@@ -47,6 +50,7 @@ export class WorldManager {
     this.houseBuilder = new AbandonedHouseBuilder(scene);
     this.propsBuilder = new EnvironmentPropsBuilder(scene);
     this.propLibrary = new PropLibrary(scene);
+    this.vehicleManager = new VehicleManager(scene);
   }
 
   public async build(preset: GraphicsPreset): Promise<void> {
@@ -64,6 +68,14 @@ export class WorldManager {
 
     const propResult = await this.propLibrary.loadAndPlaceLayout(layout.placements);
     this.flashlightShadowCasters.push(...propResult.flashlightShadowCasters);
+
+    // Instantiate driveable vehicles (dynamic Havok bodies; wrecks stay static)
+    const vehicleCasters = this.vehicleManager.spawnVehicles(
+      propResult.driveableSpawns,
+      this.propLibrary,
+    );
+    this.registerShadowCasters(vehicleCasters);
+    this.flashlightShadowCasters.push(...vehicleCasters);
 
     // Reuse NightAtmosphereSystem's pooled flickering lamp system (zero extra scene lights)
     for (const lamp of propResult.lampFixtures) {
@@ -92,19 +104,24 @@ export class WorldManager {
     this.spawnPhysicsTestCrate();
   }
 
-  public update(dt: number, playerFeetPos: Vector3): void {
-    const inside = this.houseBuilder.isPointInsideHouse(playerFeetPos.x, playerFeetPos.z);
+  public update(
+    dt: number,
+    focusPos: Vector3,
+    vehicleControls: VehicleControlInput | null = null,
+  ): void {
+    const inside = this.houseBuilder.isPointInsideHouse(focusPos.x, focusPos.z);
     this.currentZone = inside ? 'ABANDONED HOUSE' : 'FOREST ROAD';
     this.interiorBlend = stepTransitionFactor(this.interiorBlend, inside ? 1 : 0, dt, 2.2);
 
     this.houseBuilder.update(dt);
+    this.vehicleManager.update(dt, vehicleControls);
     this.propLibrary.updateNearestMoonShadows(
-      playerFeetPos,
+      focusPos,
       (mesh) => this.atmosphere.addShadowCaster(mesh),
       (mesh) => this.atmosphere.removeShadowCaster(mesh),
     );
-    const lightningFlash = this.weatherSystem?.update(dt, playerFeetPos) ?? 0;
-    this.atmosphere.update(dt, this.interiorBlend, lightningFlash, playerFeetPos);
+    const lightningFlash = this.weatherSystem?.update(dt, focusPos) ?? 0;
+    this.atmosphere.update(dt, this.interiorBlend, lightningFlash, focusPos);
   }
 
   public applyGraphicsPreset(preset: GraphicsPreset): void {
@@ -136,6 +153,10 @@ export class WorldManager {
     return this.flashlightShadowCasters;
   }
 
+  public getVehicleManager(): VehicleManager {
+    return this.vehicleManager;
+  }
+
   public getCurrentZone(): WorldZoneName {
     return this.currentZone;
   }
@@ -145,6 +166,8 @@ export class WorldManager {
   }
 
   public getNearestInteractPrompt(playerFeetPos: Vector3): InteractPromptPayload | null {
+    const drivePrompt = this.vehicleManager.getNearestDrivePrompt(playerFeetPos);
+    if (drivePrompt) return drivePrompt;
     return this.houseBuilder.getNearestInteractPrompt(playerFeetPos);
   }
 
@@ -186,7 +209,7 @@ export class WorldManager {
   }
 
   public getActiveDynamicBodyCount(): number {
-    return this.testCrates.length;
+    return this.testCrates.length + this.vehicleManager.getActiveDynamicCount();
   }
 
   private createGroundAndRoad(): void {
@@ -410,6 +433,7 @@ export class WorldManager {
     this.weatherSystem = null;
     this.puddleMesh?.dispose();
     this.puddleMesh = null;
+    this.vehicleManager.dispose();
     this.propLibrary.dispose();
     this.propsBuilder.dispose();
     this.houseBuilder.dispose();
