@@ -140,7 +140,6 @@ export class GameApp {
       this.flashlight = new FlashlightSystem(this.scene, preset);
       this.flashlight.registerShadowCasters(this.worldManager.getFlashlightShadowCasters());
       this.flashlight.registerShadowCasters(targetCasters);
-      // Refresh frozen world/house materials once so they bind the newly created flashlight SpotLight
       this.worldManager.refreshFrozenMaterials();
 
       this.bindAppEvents();
@@ -262,6 +261,19 @@ export class GameApp {
           this.bus.emit('combat:hit', weaponStep.hitEvent);
         }
 
+        // Drive procedural right-arm grip/slash/aim bones & hide player mesh inside 2X scope view
+        this.characterAvatar?.setCombatPose({
+          weaponId: weaponStep.hud.activeWeapon,
+          isAiming: weaponStep.isAiming,
+          isReloading: weaponStep.hud.isReloading,
+          slashProgress: weaponStep.slashProgress,
+          recoilKick: weaponStep.recoilKick,
+          aimPitchRad: this.cameraRig.getPitch(),
+        });
+        this.characterAvatar?.setScopeHidden(
+          weaponStep.isAiming && this.cameraRig.getAimBlend() > 0.65,
+        );
+
         const vitalsSnap = this.playerController.vitals.getSnapshot();
         this.touchControls?.syncButtonStates(
           this.playerController.getIsCrouching(),
@@ -270,7 +282,11 @@ export class GameApp {
           weaponStep.hud,
         );
 
-        if (now - this.lastWeaponHudTick >= 70 || inputState.attackRequested || inputState.swapWeaponRequested) {
+        if (
+          now - this.lastWeaponHudTick >= 70 ||
+          inputState.attackRequested ||
+          inputState.swapWeaponRequested
+        ) {
           this.lastWeaponHudTick = now;
           this.bus.emit('combat:weapon', weaponStep.hud);
         }
@@ -285,7 +301,6 @@ export class GameApp {
       this.flashlight?.update(dt, feetPos, this.playerController.getIsCrouching(), aimDir);
       this.worldManager?.update(dt, feetPos);
 
-      // Prioritize Back Study pistol pickup when standing at the desk, otherwise nearest house door
       const pickupPrompt = this.weaponSystem?.getNearestPickupPrompt(feetPos) ?? null;
       const doorPrompt = this.worldManager?.getNearestInteractPrompt(feetPos) ?? null;
       const nextPrompt = pickupPrompt ?? doorPrompt;
