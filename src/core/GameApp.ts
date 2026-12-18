@@ -107,10 +107,10 @@ export class GameApp {
 
       this.bus.emit('loading:progress', {
         percent: 62,
-        message: 'Building abandoned house, road & rainstorm…',
+        message: 'Loading abandoned house, glTF vehicles & roadblocks…',
       });
       this.worldManager = new WorldManager(this.scene);
-      this.worldManager.build(preset);
+      await this.worldManager.build(preset);
       this.worldManager.setLightningEnabled(this.settings.lightningEnabled);
 
       this.bus.emit('loading:progress', {
@@ -150,6 +150,7 @@ export class GameApp {
       this.flashlight = new FlashlightSystem(this.scene, preset);
       this.flashlight.registerShadowCasters(this.worldManager.getFlashlightShadowCasters());
       this.flashlight.registerShadowCasters(targetCasters);
+      // Refresh frozen world, house, and shared glTF Atlas materials so they bind the flashlight
       this.worldManager.refreshFrozenMaterials();
 
       this.bindAppEvents();
@@ -486,3 +487,4 @@ export class GameApp {
     this.bus.clear();
   }
 }
+
