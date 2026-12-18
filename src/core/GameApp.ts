@@ -20,6 +20,7 @@ import { PlayerController } from '../player/PlayerController';
 import { CombatTargetRegistry } from '../weapons/CombatTargetRegistry';
 import { STUDY_PISTOL_PICKUP_ID, WeaponSystem } from '../weapons/WeaponSystem';
 import { WorldManager } from '../world/WorldManager';
+import { ZombieDirector } from '../zombies/ZombieDirector';
 import { HudController } from '../ui/HudController';
 import { LocalStorageSaveRepository, type ISaveRepository } from '../ui/SaveRepository';
 import { TouchControlsUI } from '../ui/TouchControlsUI';
@@ -46,12 +47,14 @@ export class GameApp {
   private flashlight: FlashlightSystem | null = null;
   private combatTargets: CombatTargetRegistry | null = null;
   private weaponSystem: WeaponSystem | null = null;
+  private zombieDirector: ZombieDirector | null = null;
 
   private characterAssetMode: CharacterAssetMode = 'fallback-rig';
   private lastEmittedState: PlayerLocomotionState | null = null;
   private lastEmittedZone: WorldZoneName | null = null;
   private activeInteractPrompt: InteractPromptPayload | null = null;
   private forceFaceCamera = false;
+  private wasPlayerDead = false;
   private readonly cameraAnchorScratch = new Vector3();
 
   private isPaused = false;
@@ -59,6 +62,7 @@ export class GameApp {
   private lastDiagTick = 0;
   private lastVitalsTick = 0;
   private lastWeaponHudTick = 0;
+  private lastZombieHudTick = 0;
   private lastAdaptiveTick = 0;
   private readonly onVisibilityChangeBound: () => void;
 
@@ -108,8 +112,8 @@ export class GameApp {
       this.worldManager.setLightningEnabled(this.settings.lightningEnabled);
 
       this.bus.emit('loading:progress', {
-        percent: 82,
-        message: 'Loading survivor, flashlight & combat weapons…',
+        percent: 80,
+        message: 'Loading survivor, weapons & zombie AI director…',
       });
       this.inputManager = new InputManager(this.canvas);
       this.touchControls = new TouchControlsUI(this.inputManager, this.settings.showTouchControls);
@@ -129,6 +133,8 @@ export class GameApp {
       this.combatTargets = new CombatTargetRegistry();
       const targetCasters = this.combatTargets.spawnPhase4PracticeTargets(this.scene);
       this.worldManager.registerShadowCasters(targetCasters);
+
+      this.zombieDirector = new ZombieDirector(this.scene, this.combatTargets);
 
       this.weaponSystem = new WeaponSystem(
         this.scene,
@@ -150,6 +156,7 @@ export class GameApp {
       this.bus.emit('player:flashlight', { enabled: this.flashlight.isEnabled() });
       this.bus.emit('world:zone', { zone: this.worldManager.getCurrentZone() });
       this.bus.emit('combat:weapon', this.weaponSystem.getHudSnapshot());
+      this.bus.emit('zombies:hud', this.zombieDirector.getHudSnapshot());
       this.bus.emit('loading:progress', { percent: 100, message: 'Ready' });
       this.bus.emit('loading:ready', { havokReady: this.physicsManager.isReady() });
 
@@ -188,6 +195,31 @@ export class GameApp {
     this.bus.on('physics:spawnTestBody', () => {
       this.worldManager?.spawnPhysicsTestCrate();
     });
+
+    this.bus.on('player:respawn', () => {
+      this.handlePlayerRespawn();
+    });
+  }
+
+  private handlePlayerRespawn(): void {
+    if (!this.playerController) return;
+    this.playerController.respawn();
+    this.zombieDirector?.reset();
+    this.weaponSystem?.resetForRespawn();
+    this.inputManager?.resetAllInputs();
+    this.inputManager?.setTouchAim(false);
+    this.cameraRig?.setAiming(false);
+    this.characterAvatar?.setScopeHidden(false);
+    this.forceFaceCamera = false;
+    this.wasPlayerDead = false;
+
+    this.bus.emit('player:vitals', this.playerController.vitals.getSnapshot());
+    if (this.weaponSystem) {
+      this.bus.emit('combat:weapon', this.weaponSystem.getHudSnapshot());
+    }
+    if (this.zombieDirector) {
+      this.bus.emit('zombies:hud', this.zombieDirector.getHudSnapshot());
+    }
   }
 
   private tick(): void {
@@ -200,41 +232,44 @@ export class GameApp {
 
     if (this.inputManager && this.playerController && this.cameraRig) {
       const inputState = this.inputManager.consumeFrameState();
+      const playerAlive = !this.playerController.vitals.isDead();
 
-      if (inputState.flashlightToggleRequested && this.flashlight) {
-        const isOn = this.flashlight.toggle();
-        this.bus.emit('player:flashlight', { enabled: isOn });
-      }
-
-      if (inputState.interactRequested && this.activeInteractPrompt) {
-        if (this.activeInteractPrompt.id === STUDY_PISTOL_PICKUP_ID && this.weaponSystem) {
-          const picked = this.weaponSystem.tryCollectPickup(this.activeInteractPrompt.id);
-          if (picked.collected && picked.toastMessage) {
-            this.bus.emit('combat:toast', { message: picked.toastMessage });
-            this.bus.emit('combat:weapon', this.weaponSystem.getHudSnapshot());
-          }
-        } else {
-          this.worldManager?.triggerInteract(this.activeInteractPrompt.id);
+      if (playerAlive) {
+        if (inputState.flashlightToggleRequested && this.flashlight) {
+          const isOn = this.flashlight.toggle();
+          this.bus.emit('player:flashlight', { enabled: isOn });
         }
+
+        if (inputState.interactRequested && this.activeInteractPrompt) {
+          if (this.activeInteractPrompt.id === STUDY_PISTOL_PICKUP_ID && this.weaponSystem) {
+            const picked = this.weaponSystem.tryCollectPickup(this.activeInteractPrompt.id);
+            if (picked.collected && picked.toastMessage) {
+              this.bus.emit('combat:toast', { message: picked.toastMessage });
+              this.bus.emit('combat:weapon', this.weaponSystem.getHudSnapshot());
+            }
+          } else {
+            this.worldManager?.triggerInteract(this.activeInteractPrompt.id);
+          }
+        }
+
+        this.playerController.update(dt, inputState, this.cameraRig.getYaw(), this.forceFaceCamera);
+
+        const anchor = this.playerController.getCameraAnchorPosition(this.cameraAnchorScratch);
+        this.cameraRig.update(
+          dt,
+          anchor,
+          inputState.lookDeltaX,
+          inputState.lookDeltaY,
+          inputState.zoomDelta,
+        );
       }
-
-      this.playerController.update(dt, inputState, this.cameraRig.getYaw(), this.forceFaceCamera);
-
-      const anchor = this.playerController.getCameraAnchorPosition(this.cameraAnchorScratch);
-      this.cameraRig.update(
-        dt,
-        anchor,
-        inputState.lookDeltaX,
-        inputState.lookDeltaY,
-        inputState.zoomDelta,
-      );
 
       const feetPos = this.playerController.getFeetPosition();
       const aimDir = this.cameraRig.camera.getDirection(Vector3.Forward());
       const camRight = this.cameraRig.camera.getDirection(Vector3.Right());
       const camUp = this.cameraRig.camera.getDirection(Vector3.Up());
 
-      if (this.weaponSystem) {
+      if (playerAlive && this.weaponSystem) {
         const weaponStep = this.weaponSystem.update({
           dt,
           playerFeetPos: feetPos,
@@ -259,9 +294,16 @@ export class GameApp {
         }
         if (weaponStep.hitEvent) {
           this.bus.emit('combat:hit', weaponStep.hitEvent);
+          if (weaponStep.hitEvent.killed && weaponStep.hitEvent.targetId?.startsWith('zombie_')) {
+            this.zombieDirector?.registerKill();
+            this.weaponSystem.addReserveAmmo(3);
+            this.bus.emit('combat:weapon', this.weaponSystem.getHudSnapshot());
+            if (this.zombieDirector) {
+              this.bus.emit('zombies:hud', this.zombieDirector.getHudSnapshot());
+            }
+          }
         }
 
-        // Drive procedural right-arm grip/slash/aim bones & hide player mesh inside 2X scope view
         this.characterAvatar?.setCombatPose({
           weaponId: weaponStep.hud.activeWeapon,
           isAiming: weaponStep.isAiming,
@@ -301,8 +343,40 @@ export class GameApp {
       this.flashlight?.update(dt, feetPos, this.playerController.getIsCrouching(), aimDir);
       this.worldManager?.update(dt, feetPos);
 
-      const pickupPrompt = this.weaponSystem?.getNearestPickupPrompt(feetPos) ?? null;
-      const doorPrompt = this.worldManager?.getNearestInteractPrompt(feetPos) ?? null;
+      if (this.zombieDirector) {
+        const zStep = this.zombieDirector.update({
+          dt,
+          playerFeetPos: feetPos,
+          frontDoorOpen: this.worldManager?.isFrontDoorOpen() ?? false,
+          playerAlive,
+        });
+
+        if (playerAlive && zStep.playerDamageTaken > 0) {
+          this.playerController.vitals.takeDamage(zStep.playerDamageTaken);
+          this.bus.emit('player:damaged', { amount: zStep.playerDamageTaken });
+          this.bus.emit('player:vitals', this.playerController.vitals.getSnapshot());
+        }
+
+        if (now - this.lastZombieHudTick >= 250) {
+          this.lastZombieHudTick = now;
+          this.bus.emit('zombies:hud', zStep.hud);
+        }
+
+        if (this.playerController.vitals.isDead() && !this.wasPlayerDead) {
+          this.wasPlayerDead = true;
+          this.inputManager.setTouchAim(false);
+          this.cameraRig.setAiming(false);
+          this.characterAvatar?.setScopeHidden(false);
+          this.bus.emit('player:died', { kills: zStep.hud.kills });
+        }
+      }
+
+      const pickupPrompt = playerAlive
+        ? (this.weaponSystem?.getNearestPickupPrompt(feetPos) ?? null)
+        : null;
+      const doorPrompt = playerAlive
+        ? (this.worldManager?.getNearestInteractPrompt(feetPos) ?? null)
+        : null;
       const nextPrompt = pickupPrompt ?? doorPrompt;
 
       if (
@@ -380,6 +454,7 @@ export class GameApp {
   public dispose(): void {
     document.removeEventListener('visibilitychange', this.onVisibilityChangeBound);
     this.weaponSystem?.dispose();
+    this.zombieDirector?.dispose();
     this.combatTargets?.dispose();
     this.flashlight?.dispose();
     this.touchControls?.dispose();
