@@ -21,11 +21,19 @@ export const HOUSE_CONFIG = {
 } as const;
 
 export const COMBAT_CONFIG = {
+  /** When true, knife/pistol/M416 start unlocked with 500 non-depleting reserve ammo. */
+  DEV_TEST_WEAPONS: true,
+  DEV_TEST_RESERVE_AMMO: 500,
+  MAX_RESERVE_AMMO: 96,
+
+  // Survival Knife
   KNIFE_DAMAGE: 28,
   KNIFE_RANGE_METERS: 2.15,
   KNIFE_COOLDOWN_SEC: 0.46,
   KNIFE_STAMINA_COST: 10,
   KNIFE_ARC_HALF_ANGLE_RAD: 0.95,
+
+  // 9mm Tactical Pistol (2X scope)
   PISTOL_DAMAGE: 35,
   PISTOL_RANGE_METERS: 58,
   PISTOL_COOLDOWN_SEC: 0.24,
@@ -35,8 +43,28 @@ export const COMBAT_CONFIG = {
   PISTOL_HIP_SPREAD_RAD: 0.036,
   /** Pinpoint accuracy while using the 2X pistol scope. */
   PISTOL_AIM_SPREAD_RAD: 0.002,
+  PISTOL_BLOOM_PER_SHOT: 0.45,
+  PISTOL_AIM_BLOOM_PER_SHOT: 0.2,
   PISTOL_RECOIL_PITCH_RAD: 0.026,
   PISTOL_RECOIL_YAW_RAD: 0.01,
+
+  // M416 Assault Rifle (~700 rpm full-auto, 1.35x over-shoulder zoom)
+  M416_DAMAGE: 24,
+  M416_RANGE_METERS: 80,
+  M416_COOLDOWN_SEC: 0.085,
+  M416_MAG_SIZE: 30,
+  M416_START_RESERVE: 90,
+  M416_RELOAD_SEC: 2.1,
+  M416_HIP_SPREAD_RAD: 0.05,
+  M416_AIM_SPREAD_RAD: 0.012,
+  M416_BLOOM_PER_SHOT: 0.14,
+  M416_AIM_BLOOM_PER_SHOT: 0.085,
+  M416_RECOIL_PITCH_RAD: 0.012,
+  M416_RECOIL_YAW_RAD: 0.009,
+  /** ~1.35x zoom relative to DEFAULT_FOV (0.88 rad -> ~0.68 rad). */
+  M416_AIM_FOV: 0.68,
+  M416_AIM_DISTANCE: 2.65,
+
   /** Back Study Desk top inside the Abandoned House East Wing. */
   STUDY_PISTOL_POS_X: 16.85,
   STUDY_PISTOL_POS_Y: 1.02,
