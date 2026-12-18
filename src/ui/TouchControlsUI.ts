@@ -1,7 +1,9 @@
 import { isMobileDevice } from '../config/platform';
 import type { InputManager } from '../player/InputManager';
 import type { InteractPromptPayload } from '../types/events';
+import type { VehicleHudSnapshot } from '../vehicles/vehicleTypes';
 import type { WeaponHudSnapshot } from '../weapons/weaponTypes';
+import { VehicleHudOverlay } from './VehicleHudOverlay';
 
 function requireEl<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -31,6 +33,8 @@ export class TouchControlsUI {
   private readonly btnLockLandscape = requireEl<HTMLButtonElement>('btn-lock-landscape');
   private readonly btnContinuePortrait = requireEl<HTMLButtonElement>('btn-continue-portrait');
 
+  private readonly vehicleOverlay: VehicleHudOverlay;
+
   private joystickPointerId: number | null = null;
   private attackPointerId: number | null = null;
   private joystickCenterX = 0;
@@ -40,11 +44,13 @@ export class TouchControlsUI {
   private readonly lookPointers = new Map<number, { x: number; y: number }>();
   private lastPinchDistance: number | null = null;
 
+  private isDriving = false;
   private portraitDismissed = false;
   private readonly onResizeBound: () => void;
 
   constructor(input: InputManager, initiallyVisible: boolean) {
     this.input = input;
+    this.vehicleOverlay = new VehicleHudOverlay(input, this.controlsRoot);
     this.setVisible(initiallyVisible);
 
     this.bindJoystick();
@@ -62,12 +68,56 @@ export class TouchControlsUI {
     this.controlsRoot.classList.toggle('hidden', !visible);
   }
 
+  /**
+   * Swaps touch controls cleanly between on-foot combat buttons and driving controls
+   * (steer L/R, GAS, BRAKE/REV, HANDBRAKE, LIGHTS, EXIT) while preserving drag-to-look.
+   */
+  public setDrivingMode(driving: boolean): void {
+    if (this.isDriving === driving) return;
+    this.isDriving = driving;
+
+    if (driving) {
+      this.joystickPointerId = null;
+      this.attackPointerId = null;
+      this.joystickKnob.style.transform = 'translate(-50%, -50%)';
+      this.input.setTouchMove(0, 0);
+      this.input.setTouchAttackHeld(false);
+
+      this.joystickZone.classList.add('hidden');
+      this.btnJump.classList.add('hidden');
+      this.btnSprint.classList.add('hidden');
+      this.btnCrouch.classList.add('hidden');
+      this.btnFlashlight.classList.add('hidden');
+      this.btnAttack.classList.add('hidden');
+      this.btnAim.classList.add('hidden');
+      this.btnReload.classList.add('hidden');
+      this.btnSwap.classList.add('hidden');
+      this.btnInteract.classList.add('hidden');
+    } else {
+      this.joystickZone.classList.remove('hidden');
+      this.btnJump.classList.remove('hidden');
+      this.btnSprint.classList.remove('hidden');
+      this.btnCrouch.classList.remove('hidden');
+      this.btnFlashlight.classList.remove('hidden');
+      this.btnAttack.classList.remove('hidden');
+    }
+
+    this.vehicleOverlay.setDrivingMode(driving);
+  }
+
+  public renderVehicleHud(snapshot: VehicleHudSnapshot): void {
+    this.setDrivingMode(snapshot.isDriving);
+    this.vehicleOverlay.renderHud(snapshot);
+  }
+
   public syncButtonStates(
     isCrouching: boolean,
     isSprintExhausted: boolean,
     flashlightOn: boolean,
     weapon: WeaponHudSnapshot,
   ): void {
+    if (this.isDriving) return;
+
     this.btnSprint.classList.toggle('active', this.input.getTouchSprint());
     this.btnSprint.classList.toggle('exhausted', isSprintExhausted);
     this.btnCrouch.classList.toggle('active', isCrouching);
@@ -87,7 +137,7 @@ export class TouchControlsUI {
   }
 
   public setInteractPrompt(prompt: InteractPromptPayload | null): void {
-    if (!prompt) {
+    if (!prompt || this.isDriving) {
       this.btnInteract.classList.add('hidden');
       return;
     }
@@ -324,5 +374,6 @@ export class TouchControlsUI {
   public dispose(): void {
     window.removeEventListener('resize', this.onResizeBound);
     window.removeEventListener('orientationchange', this.onResizeBound);
+    this.vehicleOverlay.dispose();
   }
 }
