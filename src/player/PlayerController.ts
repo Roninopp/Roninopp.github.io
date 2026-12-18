@@ -15,6 +15,7 @@ import { PlayerVitals } from './PlayerVitals';
 
 const DOWN_VECTOR = new Vector3(0, -1, 0);
 const ZERO_VECTOR = Vector3.Zero();
+const PARKED_CAPSULE_POS = new Vector3(0, -40, 0);
 
 export class PlayerController {
   public readonly vitals = new PlayerVitals();
@@ -33,6 +34,7 @@ export class PlayerController {
 
   private isGrounded = true;
   private isCrouching = false;
+  private inVehicle = false;
   private verticalVelocity = 0;
   private lastHorizontalSpeed = 0;
   private coyoteTimer = 0;
@@ -90,6 +92,59 @@ export class PlayerController {
     this.syncVisualPosition();
   }
 
+  /**
+   * Disables foot locomotion and parks the Havok character capsule safely out of collision
+   * range while the player is driving a vehicle.
+   */
+  public enterVehicle(carPosition: Vector3): void {
+    this.inVehicle = true;
+    this.isCrouching = false;
+    this.controller.shape = this.standingShape;
+    this.controller.setPosition(PARKED_CAPSULE_POS.clone());
+    this.controller.setVelocity(ZERO_VECTOR);
+    this.currentVelocity.set(0, 0, 0);
+    this.verticalVelocity = 0;
+    this.lastHorizontalSpeed = 0;
+    this.peakFallSpeed = 0;
+    this.currentState = 'idle';
+    this.feetPosition.copyFrom(carPosition);
+  }
+
+  /**
+   * Keeps logical player coordinates aligned with the driven car (for weather, zones & zombies)
+   * without moving the parked Havok capsule into the vehicle body.
+   */
+  public syncVehiclePosition(carPosition: Vector3): void {
+    if (!this.inVehicle) return;
+    this.feetPosition.copyFrom(carPosition);
+  }
+
+  /**
+   * Restores the character controller beside the vehicle door at zero velocity.
+   */
+  public exitVehicleAt(exitFeetPosition: Vector3): void {
+    this.inVehicle = false;
+    this.isCrouching = false;
+    this.controller.shape = this.standingShape;
+    const halfStanding = PLAYER_CONFIG.STANDING_HEIGHT * 0.5;
+    this.controller.setPosition(
+      new Vector3(exitFeetPosition.x, exitFeetPosition.y + halfStanding, exitFeetPosition.z),
+    );
+    this.controller.setVelocity(ZERO_VECTOR);
+    this.currentVelocity.set(0, 0, 0);
+    this.verticalVelocity = 0;
+    this.lastHorizontalSpeed = 0;
+    this.peakFallSpeed = 0;
+    this.isGrounded = true;
+    this.currentState = 'idle';
+    this.syncFeetPosition();
+    this.syncVisualPosition();
+  }
+
+  public isInVehicle(): boolean {
+    return this.inVehicle;
+  }
+
   public update(
     dt: number,
     input: PlayerInputState,
@@ -98,7 +153,7 @@ export class PlayerController {
   ): void {
     const safeDt = Math.min(Math.max(dt, 0.0001), WORLD_CONFIG.MAX_DELTA_SECONDS);
 
-    if (this.vitals.isDead()) {
+    if (this.inVehicle || this.vitals.isDead()) {
       this.currentVelocity.set(0, 0, 0);
       this.lastHorizontalSpeed = 0;
       return;
@@ -226,6 +281,7 @@ export class PlayerController {
   }
 
   public respawn(): void {
+    this.inVehicle = false;
     this.vitals.respawn();
     this.isCrouching = false;
     this.controller.shape = this.standingShape;
