@@ -26,8 +26,9 @@ describe('computeHardwareScalingLevel', () => {
     expect(Math.hypot(dir.x, dir.y, dir.z)).toBeCloseTo(1.0, 5);
   });
 
-  it('uses tuned medium fog density (0.022) and default follow camera distance (3.8)', () => {
-    expect(GRAPHICS_PRESETS.medium.fogDensity).toBe(0.022);
+  it('uses brighter readable medium fog density (0.0135) and 2X pistol scope FOV', () => {
+    expect(GRAPHICS_PRESETS.medium.fogDensity).toBe(0.0135);
     expect(CAMERA_CONFIG.DEFAULT_DISTANCE).toBe(3.8);
+    expect(CAMERA_CONFIG.AIM_FOV).toBeLessThan(CAMERA_CONFIG.DEFAULT_FOV * 0.6);
   });
 });
