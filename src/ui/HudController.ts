@@ -82,6 +82,7 @@ export class HudController {
   private readonly toggleTouchControls = requireEl<HTMLInputElement>('toggle-touch-controls');
   private readonly toggleLightning = requireEl<HTMLInputElement>('toggle-lightning');
 
+  private isDriving = false;
   private hitMarkerTimer: number | null = null;
   private toastTimer: number | null = null;
   private damageFlashTimer: number | null = null;
@@ -185,7 +186,9 @@ export class HudController {
     });
 
     this.bus.on('player:state', ({ state }) => {
-      this.stanceBadge.textContent = STATE_LABELS[state];
+      if (!this.isDriving) {
+        this.stanceBadge.textContent = STATE_LABELS[state];
+      }
     });
 
     this.bus.on('world:zone', ({ zone }) => {
@@ -208,6 +211,20 @@ export class HudController {
     this.bus.on('zombies:hud', ({ activeCount, kills }) => {
       this.statZombies.textContent = `ZOMBIES ${activeCount}`;
       this.statKills.textContent = `KILLS ${kills}`;
+    });
+
+    this.bus.on('vehicle:hud', ({ isDriving }) => {
+      if (this.isDriving === isDriving) return;
+      this.isDriving = isDriving;
+      if (isDriving) {
+        this.stanceBadge.textContent = 'DRIVING';
+        this.weaponPanel.classList.add('hidden');
+        this.combatReticle.classList.add('hidden');
+        this.scopeOverlay.classList.add('hidden');
+      } else {
+        this.weaponPanel.classList.remove('hidden');
+        this.combatReticle.classList.remove('hidden');
+      }
     });
 
     this.bus.on('player:damaged', () => {
@@ -233,6 +250,12 @@ export class HudController {
     } else {
       this.weaponAmmo.textContent = `${w.ammoInMag} / ${w.reserveAmmo}`;
       this.reloadTrack.classList.add('hidden');
+    }
+
+    if (this.isDriving) {
+      this.scopeOverlay.classList.add('hidden');
+      this.combatReticle.classList.add('hidden');
+      return;
     }
 
     // Show the 2X optic overlay only for weapons that explicitly have a scope (e.g., 9mm Pistol)
