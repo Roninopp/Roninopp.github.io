@@ -87,9 +87,11 @@ export class GameApp {
       this.engineManager = new EngineManager(this.canvas, preset, {
         onContextLost: () => {
           this.isPaused = true;
+          this.inputManager?.resetAllInputs();
         },
         onContextRestored: () => {
           this.isPaused = false;
+          this.lastFrameTime = performance.now();
         },
       });
 
@@ -142,6 +144,8 @@ export class GameApp {
         this.combatTargets,
         this.characterAvatar.getWeaponAttachNode(),
       );
+      // Connect rifle grip & foregrip TransformNodes for two-handed analytic 2-bone IK
+      this.characterAvatar.setTwoHandGripNodes(this.weaponSystem.getTwoHandGripNodes());
 
       this.flashlight = new FlashlightSystem(this.scene, preset);
       this.flashlight.registerShadowCasters(this.worldManager.getFlashlightShadowCasters());
@@ -281,6 +285,7 @@ export class GameApp {
           cameraYaw: this.cameraRig.getYaw(),
           wantsAim: inputState.wantsAim,
           attackRequested: inputState.attackRequested,
+          attackHeld: inputState.attackHeld,
           reloadRequested: inputState.reloadRequested,
           swapRequested: inputState.swapWeaponRequested,
           selectSlot: inputState.selectWeaponSlot,
@@ -288,7 +293,11 @@ export class GameApp {
         });
 
         this.forceFaceCamera = weaponStep.forceFaceCamera;
-        this.cameraRig.setAiming(weaponStep.isAiming);
+        this.cameraRig.setAiming(
+          weaponStep.isAiming,
+          weaponStep.aimZoomFovRad,
+          weaponStep.aimCameraDistance,
+        );
         if (weaponStep.recoilPitchRad !== 0 || weaponStep.recoilYawRad !== 0) {
           this.cameraRig.addRecoil(weaponStep.recoilPitchRad, weaponStep.recoilYawRad);
         }
@@ -304,16 +313,22 @@ export class GameApp {
           }
         }
 
-        this.characterAvatar?.setCombatPose({
-          weaponId: weaponStep.hud.activeWeapon,
-          isAiming: weaponStep.isAiming,
-          isReloading: weaponStep.hud.isReloading,
-          slashProgress: weaponStep.slashProgress,
-          recoilKick: weaponStep.recoilKick,
-          aimPitchRad: this.cameraRig.getPitch(),
-        });
+        // Drive one-hand (knife/pistol) or two-hand IK (M416) arm posing with smooth 0.12s blending
+        this.characterAvatar?.setCombatPose(
+          {
+            weaponId: weaponStep.hud.activeWeapon,
+            gripMode: weaponStep.gripMode,
+            isAiming: weaponStep.isAiming,
+            isReloading: weaponStep.hud.isReloading,
+            slashProgress: weaponStep.slashProgress,
+            recoilKick: weaponStep.recoilKick,
+            aimPitchRad: this.cameraRig.getPitch(),
+          },
+          dt,
+        );
+        // Hide third-person character only while a full scope overlay (pistol 2X) is active
         this.characterAvatar?.setScopeHidden(
-          weaponStep.isAiming && this.cameraRig.getAimBlend() > 0.65,
+          weaponStep.isAiming && weaponStep.hasScopeOverlay && this.cameraRig.getAimBlend() > 0.65,
         );
 
         const vitalsSnap = this.playerController.vitals.getSnapshot();
@@ -327,7 +342,8 @@ export class GameApp {
         if (
           now - this.lastWeaponHudTick >= 70 ||
           inputState.attackRequested ||
-          inputState.swapWeaponRequested
+          inputState.swapWeaponRequested ||
+          inputState.selectWeaponSlot !== null
         ) {
           this.lastWeaponHudTick = now;
           this.bus.emit('combat:weapon', weaponStep.hud);
@@ -364,6 +380,7 @@ export class GameApp {
 
         if (this.playerController.vitals.isDead() && !this.wasPlayerDead) {
           this.wasPlayerDead = true;
+          this.inputManager.resetAllInputs();
           this.inputManager.setTouchAim(false);
           this.cameraRig.setAiming(false);
           this.characterAvatar?.setScopeHidden(false);
