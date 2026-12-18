@@ -59,15 +59,27 @@
       </div>
     </div>
 
-    <!-- Center Dynamic Crosshair & Hitmarker -->
+    <!-- Center Dynamic Crosshair -->
     <div id="combat-reticle" class="combat-reticle hidden" aria-hidden="true">
       <span class="reticle-tick top"></span>
       <span class="reticle-tick bottom"></span>
       <span class="reticle-tick left"></span>
       <span class="reticle-tick right"></span>
       <span class="reticle-dot"></span>
-      <div id="hit-marker" class="hit-marker hidden">✕</div>
     </div>
+
+    <!-- 2X Tactical Pistol Scope Overlay -->
+    <div id="scope-overlay" class="scope-overlay hidden" aria-hidden="true">
+      <div class="scope-lens">
+        <span class="scope-hair h"></span>
+        <span class="scope-hair v"></span>
+        <span class="scope-dot"></span>
+        <span class="scope-badge">2.0×</span>
+      </div>
+    </div>
+
+    <!-- Standalone Hitmarker (Visible both hip-fire & inside 2X scope) -->
+    <div id="hit-marker" class="hit-marker hidden" aria-hidden="true">✕</div>
 
     <!-- Pickup / Event Toast -->
     <div id="pickup-toast" class="pickup-toast hidden" role="status" aria-live="polite"></div>
@@ -142,7 +154,7 @@
       <div class="action-cluster">
         <button id="btn-touch-sprint" class="touch-btn" type="button">SPRINT</button>
         <button id="btn-touch-crouch" class="touch-btn" type="button">CROUCH</button>
-        <button id="btn-touch-aim" class="touch-btn hidden" type="button">AIM</button>
+        <button id="btn-touch-aim" class="touch-btn hidden" type="button">2X</button>
 
         <button id="btn-touch-flashlight" class="touch-btn active" type="button">LIGHT</button>
         <button id="btn-touch-swap" class="touch-btn hidden" type="button">PISTOL</button>
