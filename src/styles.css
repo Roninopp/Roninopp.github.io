@@ -763,3 +763,62 @@ h2 {
   font-weight: 800;
   letter-spacing: 0.08em;
 }
+
+/* Phase 5: Zombie HUD Badges, Damage Flash & Death Screen */
+.zombie-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 5px;
+}
+
+.zombie-badge,
+.kill-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+}
+
+.zombie-badge {
+  color: #ffb4a8;
+  background: rgba(184, 58, 45, 0.28);
+}
+
+.kill-badge {
+  color: #d6f5df;
+  background: rgba(92, 201, 125, 0.22);
+}
+
+.damage-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 28;
+  opacity: 0;
+  background: radial-gradient(circle, transparent 42%, rgba(185, 22, 22, 0.68) 100%);
+  transition: opacity 0.14s ease-out;
+}
+
+.damage-vignette.visible {
+  opacity: 1;
+}
+
+.death-overlay {
+  background: rgba(24, 4, 6, 0.84);
+  z-index: 42;
+}
+
+.death-panel {
+  text-align: center;
+  border-color: rgba(240, 106, 93, 0.45);
+}
+
+.death-title {
+  color: #f06a5d;
+  font-size: 1.9rem;
+  letter-spacing: 0.14em;
+}
