@@ -12,10 +12,17 @@ import { PhysicsMotionType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlug
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
+import type { Node } from '@babylonjs/core/node';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import type { Material } from '@babylonjs/core/Materials/material';
 import type { Scene } from '@babylonjs/core/scene';
 import { resolveAssetUrl } from '../config/platform';
+import {
+  isDriveableVehiclePropId,
+  type DriveableVehiclePropId,
+  type DriveableVehicleSpawn,
+  type DynamicVehicleVisual,
+} from '../vehicles/vehicleTypes';
 import {
   WORLD_PROP_CATALOG,
   WORLD_PROP_DIR,
@@ -29,11 +36,14 @@ const WORLD_MAX_LIGHTS = 5;
 const NEAR_SHADOW_RADIUS_METERS = 30;
 const MAX_ACTIVE_SHADOW_PROPS = 10;
 
+type WheelPartTag = 'body' | 'frontL' | 'frontR' | 'back';
+
 interface TemplateMeshPart {
   sourceMesh: Mesh;
   localPosition: Vector3;
   localRotation: Quaternion;
   localScaling: Vector3;
+  wheelTag: WheelPartTag;
 }
 
 interface PropTemplate {
@@ -44,6 +54,8 @@ interface PropTemplate {
   groundOffsetY: number;
   measuredBounds: BoxExtent;
   boundsCenterLocal: Vector3;
+  /** True when FrontWheel nodes sit at -Z in Babylon space so dynamic cars flip 180 deg to drive along +Z. */
+  needsForwardFlip: boolean;
   parts: TemplateMeshPart[];
 }
 
@@ -69,9 +81,9 @@ export interface PropLampFixtureRequest {
 
 /**
  * Loads each Quaternius CC0 glTF prop once, unifies the embedded 'Atlas' material into
- * a single night-calibrated frozen PBRMaterial (maxSimultaneousLights = 5), places all props
- * with GPU InstancedMesh (createInstance), attaches static Havok box colliders, and enables
- * moon shadows only on the nearest props for 60+ FPS mobile performance.
+ * a single night-calibrated frozen PBRMaterial (maxSimultaneousLights = 5), places all static
+ * props and dynamic vehicles with GPU InstancedMesh (createInstance), attaches static Havok box
+ * colliders to wrecks/props, and enables moon shadows only on the nearest props for 60+ FPS mobile.
  */
 export class PropLibrary {
   private readonly scene: Scene;
@@ -89,21 +101,38 @@ export class PropLibrary {
   }
 
   /**
-   * Preloads all distinct glTF models required by `placements` once, then instances every prop
-   * with static Havok box colliders (camera & combat raycasts collide with vehicles/containers).
+   * Preloads all distinct glTF models required by `placements` once, places static props
+   * with Havok box colliders, and returns spawn descriptors for any driveable vehicles.
    */
   public async loadAndPlaceLayout(placements: readonly PropPlacement[]): Promise<{
     flashlightShadowCasters: AbstractMesh[];
     lampFixtures: PropLampFixtureRequest[];
+    driveableSpawns: DriveableVehicleSpawn[];
   }> {
     const uniqueIds = Array.from(new Set(placements.map((p) => p.id)));
     await Promise.all(uniqueIds.map((id) => this.loadTemplateOnce(id)));
 
     const flashlightShadowCasters: AbstractMesh[] = [];
     const lampFixtures: PropLampFixtureRequest[] = [];
+    const driveableSpawns: DriveableVehicleSpawn[] = [];
 
     for (let i = 0; i < placements.length; i++) {
       const p = placements[i];
+
+      // Driveable vehicles are instantiated dynamically by VehicleManager using the same cached glTF template
+      if (p.driveable && isDriveableVehiclePropId(p.id)) {
+        driveableSpawns.push({
+          id: `driveable_${p.id}_${i}`,
+          propId: p.id,
+          x: p.x,
+          y: p.y,
+          z: p.z,
+          yawRad: p.yawRad,
+          scale: p.scale,
+        });
+        continue;
+      }
+
       const def = WORLD_PROP_CATALOG[p.id];
       const record = this.placeInstance(p, i);
       if (record && def.castsShadow) {
@@ -128,11 +157,87 @@ export class PropLibrary {
       }
     }
 
-    return { flashlightShadowCasters, lampFixtures };
+    return { flashlightShadowCasters, lampFixtures, driveableSpawns };
   }
 
   /**
-   * Dynamically enables moon shadows only on the nearest shadow-eligible props around the player.
+   * Instantiates a dynamic driveable vehicle from its cached glTF template via createInstance()
+   * (zero clones, shared Atlas material), auto-aligned so front wheels point along local +Z.
+   */
+  public instantiateDynamicVehicle(
+    propId: DriveableVehiclePropId,
+    instanceId: string,
+    scale: number,
+  ): DynamicVehicleVisual | null {
+    const template = this.templates.get(propId);
+    if (!template || template.parts.length === 0) return null;
+
+    const root = new TransformNode(instanceId, this.scene);
+
+    // Child visual container allows visual-only suspension pitch/roll in Checkpoint 2
+    const bodyVisualNode = new TransformNode(`${instanceId}_bodyVisual`, this.scene);
+    bodyVisualNode.parent = root;
+    bodyVisualNode.scaling.setAll(scale);
+
+    // Ensure vehicle forward axis aligns with local +Z regardless of glTF export facing
+    const alignNode = new TransformNode(`${instanceId}_align`, this.scene);
+    alignNode.parent = bodyVisualNode;
+    if (template.needsForwardFlip) {
+      alignNode.rotationQuaternion = Quaternion.RotationYawPitchRoll(Math.PI, 0, 0);
+    }
+
+    const gltfSpaceNode = new TransformNode(`${instanceId}_gltfSpace`, this.scene);
+    gltfSpaceNode.parent = alignNode;
+    gltfSpaceNode.position.set(0, template.groundOffsetY, 0);
+    gltfSpaceNode.rotationQuaternion = template.rootRotation.clone();
+    gltfSpaceNode.scaling.copyFrom(template.rootScaling);
+
+    const instances: InstancedMesh[] = [];
+    const frontWheelL: InstancedMesh[] = [];
+    const frontWheelR: InstancedMesh[] = [];
+    const backWheels: InstancedMesh[] = [];
+
+    for (let i = 0; i < template.parts.length; i++) {
+      const part = template.parts[i];
+      const inst = part.sourceMesh.createInstance(`${instanceId}_part_${i}`);
+      inst.parent = gltfSpaceNode;
+      inst.position.copyFrom(part.localPosition);
+      inst.rotationQuaternion = part.localRotation.clone();
+      inst.scaling.copyFrom(part.localScaling);
+      inst.isPickable = false;
+      instances.push(inst);
+
+      if (part.wheelTag === 'frontL') {
+        frontWheelL.push(inst);
+      } else if (part.wheelTag === 'frontR') {
+        frontWheelR.push(inst);
+      } else if (part.wheelTag === 'back') {
+        backWheels.push(inst);
+      }
+    }
+
+    const boundsCenterLocal = template.needsForwardFlip
+      ? new Vector3(
+          -template.boundsCenterLocal.x,
+          template.boundsCenterLocal.y,
+          -template.boundsCenterLocal.z,
+        )
+      : template.boundsCenterLocal.clone();
+
+    return {
+      root,
+      bodyVisualNode,
+      instances,
+      frontWheelL,
+      frontWheelR,
+      backWheels,
+      bounds: { ...template.measuredBounds },
+      boundsCenterLocal,
+    };
+  }
+
+  /**
+   * Dynamically enables moon shadows only on the nearest shadow-eligible static props around the player.
    */
   public updateNearestMoonShadows(
     focusPos: Vector3,
@@ -228,6 +333,10 @@ export class PropLibrary {
 
       const parts: TemplateMeshPart[] = [];
       const duplicateMaterials = new Set<Material>();
+      let frontWheelZSum = 0;
+      let frontWheelCount = 0;
+      let backWheelZSum = 0;
+      let backWheelCount = 0;
 
       for (const rawMesh of container.meshes) {
         if (!(rawMesh instanceof Mesh) || rawMesh.getTotalVertices() === 0) continue;
@@ -237,6 +346,16 @@ export class PropLibrary {
         const localRotation = new Quaternion();
         const localPosition = new Vector3();
         relMatrix.decompose(localScaling, localRotation, localPosition);
+
+        const wheelTag = this.classifyWheelPart(rawMesh, gltfRoot);
+        const worldZ = rawMesh.getAbsolutePosition().z;
+        if (wheelTag === 'frontL' || wheelTag === 'frontR') {
+          frontWheelZSum += worldZ;
+          frontWheelCount++;
+        } else if (wheelTag === 'back') {
+          backWheelZSum += worldZ;
+          backWheelCount++;
+        }
 
         this.unifyAndCalibrateMaterial(rawMesh, def.isDecal === true, duplicateMaterials);
 
@@ -250,8 +369,14 @@ export class PropLibrary {
           localPosition,
           localRotation,
           localScaling,
+          wheelTag,
         });
       }
+
+      const needsForwardFlip =
+        frontWheelCount > 0 &&
+        backWheelCount > 0 &&
+        frontWheelZSum / frontWheelCount < backWheelZSum / backWheelCount;
 
       // Park template hierarchy underground so it never renders or interferes with scene bounds
       gltfRoot.position.set(0, -240, 0);
@@ -274,6 +399,7 @@ export class PropLibrary {
         groundOffsetY,
         measuredBounds,
         boundsCenterLocal,
+        needsForwardFlip,
         parts,
       };
       this.templates.set(id, template);
@@ -282,6 +408,18 @@ export class PropLibrary {
       console.warn(`[PropLibrary] Could not load ${url}:`, err);
       return null;
     }
+  }
+
+  private classifyWheelPart(mesh: Mesh, gltfRoot: Node): WheelPartTag {
+    let curr: Node | null = mesh;
+    while (curr && curr !== gltfRoot) {
+      const n = curr.name;
+      if (/frontwheel_l/i.test(n)) return 'frontL';
+      if (/frontwheel_r/i.test(n)) return 'frontR';
+      if (/backwheels?/i.test(n)) return 'back';
+      curr = curr.parent;
+    }
+    return 'body';
   }
 
   /**
