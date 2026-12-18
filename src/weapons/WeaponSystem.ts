@@ -2,7 +2,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { PhysicsMotionType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugin';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import { COMBAT_CONFIG } from '../config/gameConstants';
+import { CAMERA_CONFIG, COMBAT_CONFIG } from '../config/gameConstants';
 import type { PhysicsManager } from '../core/PhysicsManager';
 import type { PlayerVitals } from '../player/PlayerVitals';
 import type { InteractPromptPayload } from '../types/events';
@@ -10,18 +10,34 @@ import type { CombatTargetRegistry } from './CombatTargetRegistry';
 import {
   calculateReloadTransfer,
   computeEffectiveSpreadRad,
+  getNextUnlockedWeapon,
   isTargetInMeleeArc,
 } from './weaponMath';
-import type { CombatHitEvent, WeaponDefinition, WeaponHudSnapshot, WeaponId } from './weaponTypes';
-import { WeaponVisuals } from './WeaponVisuals';
+import type {
+  CombatHitEvent,
+  WeaponAmmoState,
+  WeaponDefinition,
+  WeaponGripMode,
+  WeaponHudSnapshot,
+  WeaponId,
+} from './weaponTypes';
+import { WeaponVisuals, type TwoHandGripNodes } from './WeaponVisuals';
 
 export const STUDY_PISTOL_PICKUP_ID = 'pickup_study_pistol';
+
+const WEAPON_SLOT_ORDER: readonly WeaponId[] = ['knife', 'pistol', 'm416'];
 
 const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
   knife: {
     id: 'knife',
     displayName: 'SURVIVAL KNIFE',
+    shortLabel: 'KNIFE',
     isMelee: true,
+    isFullAuto: false,
+    gripMode: 'melee',
+    hasScopeOverlay: false,
+    aimZoomFovRad: CAMERA_CONFIG.DEFAULT_FOV,
+    aimCameraDistance: CAMERA_CONFIG.DEFAULT_DISTANCE,
     damage: COMBAT_CONFIG.KNIFE_DAMAGE,
     rangeMeters: COMBAT_CONFIG.KNIFE_RANGE_METERS,
     cooldownSeconds: COMBAT_CONFIG.KNIFE_COOLDOWN_SEC,
@@ -30,6 +46,8 @@ const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
     staminaCost: COMBAT_CONFIG.KNIFE_STAMINA_COST,
     baseSpreadRad: 0,
     aimSpreadRad: 0,
+    bloomPerShot: 0,
+    aimBloomPerShot: 0,
     recoilPitchRad: 0,
     recoilYawRad: 0,
     physicsImpulse: 6.5,
@@ -37,7 +55,13 @@ const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
   pistol: {
     id: 'pistol',
     displayName: '9MM PISTOL',
+    shortLabel: 'PISTOL',
     isMelee: false,
+    isFullAuto: false,
+    gripMode: 'oneHand',
+    hasScopeOverlay: true,
+    aimZoomFovRad: CAMERA_CONFIG.AIM_FOV,
+    aimCameraDistance: CAMERA_CONFIG.AIM_DISTANCE,
     damage: COMBAT_CONFIG.PISTOL_DAMAGE,
     rangeMeters: COMBAT_CONFIG.PISTOL_RANGE_METERS,
     cooldownSeconds: COMBAT_CONFIG.PISTOL_COOLDOWN_SEC,
@@ -46,9 +70,35 @@ const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
     staminaCost: 0,
     baseSpreadRad: COMBAT_CONFIG.PISTOL_HIP_SPREAD_RAD,
     aimSpreadRad: COMBAT_CONFIG.PISTOL_AIM_SPREAD_RAD,
+    bloomPerShot: COMBAT_CONFIG.PISTOL_BLOOM_PER_SHOT,
+    aimBloomPerShot: COMBAT_CONFIG.PISTOL_AIM_BLOOM_PER_SHOT,
     recoilPitchRad: COMBAT_CONFIG.PISTOL_RECOIL_PITCH_RAD,
     recoilYawRad: COMBAT_CONFIG.PISTOL_RECOIL_YAW_RAD,
     physicsImpulse: 16.0,
+  },
+  m416: {
+    id: 'm416',
+    displayName: 'M416 RIFLE',
+    shortLabel: 'M416',
+    isMelee: false,
+    isFullAuto: true,
+    gripMode: 'twoHand',
+    hasScopeOverlay: false,
+    aimZoomFovRad: COMBAT_CONFIG.M416_AIM_FOV,
+    aimCameraDistance: COMBAT_CONFIG.M416_AIM_DISTANCE,
+    damage: COMBAT_CONFIG.M416_DAMAGE,
+    rangeMeters: COMBAT_CONFIG.M416_RANGE_METERS,
+    cooldownSeconds: COMBAT_CONFIG.M416_COOLDOWN_SEC,
+    magazineSize: COMBAT_CONFIG.M416_MAG_SIZE,
+    reloadSeconds: COMBAT_CONFIG.M416_RELOAD_SEC,
+    staminaCost: 0,
+    baseSpreadRad: COMBAT_CONFIG.M416_HIP_SPREAD_RAD,
+    aimSpreadRad: COMBAT_CONFIG.M416_AIM_SPREAD_RAD,
+    bloomPerShot: COMBAT_CONFIG.M416_BLOOM_PER_SHOT,
+    aimBloomPerShot: COMBAT_CONFIG.M416_AIM_BLOOM_PER_SHOT,
+    recoilPitchRad: COMBAT_CONFIG.M416_RECOIL_PITCH_RAD,
+    recoilYawRad: COMBAT_CONFIG.M416_RECOIL_YAW_RAD,
+    physicsImpulse: 18.0,
   },
 };
 
@@ -63,15 +113,20 @@ export interface WeaponFrameContext {
   cameraYaw: number;
   wantsAim: boolean;
   attackRequested: boolean;
+  attackHeld: boolean;
   reloadRequested: boolean;
   swapRequested: boolean;
-  selectSlot: 1 | 2 | null;
+  selectSlot: 1 | 2 | 3 | null;
   vitals: PlayerVitals;
 }
 
 export interface WeaponStepResult {
   hud: WeaponHudSnapshot;
   isAiming: boolean;
+  hasScopeOverlay: boolean;
+  aimZoomFovRad: number;
+  aimCameraDistance: number;
+  gripMode: WeaponGripMode;
   forceFaceCamera: boolean;
   slashProgress: number;
   recoilKick: number;
@@ -86,9 +141,8 @@ export class WeaponSystem {
   private readonly visuals: WeaponVisuals;
 
   private activeWeapon: WeaponId = 'knife';
-  private hasPistol = false;
-  private pistolMag: number = COMBAT_CONFIG.PISTOL_MAG_SIZE;
-  private pistolReserve: number = COMBAT_CONFIG.PISTOL_START_RESERVE;
+  private readonly unlockedWeapons: WeaponId[];
+  private readonly ammo: Record<WeaponId, WeaponAmmoState>;
 
   private cooldownTimer = 0;
   private reloadTimer = 0;
@@ -98,6 +152,7 @@ export class WeaponSystem {
   private faceCameraTimer = 0;
 
   private readonly scratchTargetCenter = new Vector3();
+  private readonly scratchHitPoint = new Vector3();
   private readonly scratchRayStart = new Vector3();
   private readonly scratchRayEnd = new Vector3();
   private readonly scratchShotDir = new Vector3();
@@ -112,10 +167,32 @@ export class WeaponSystem {
     this.physicsManager = physicsManager;
     this.targetRegistry = targetRegistry;
     this.visuals = new WeaponVisuals(scene, weaponAttachSocket);
+
+    const testMode = COMBAT_CONFIG.DEV_TEST_WEAPONS;
+    this.unlockedWeapons = testMode ? ['knife', 'pistol', 'm416'] : ['knife'];
+    this.ammo = {
+      knife: { mag: 0, reserve: 0 },
+      pistol: {
+        mag: COMBAT_CONFIG.PISTOL_MAG_SIZE,
+        reserve: testMode ? COMBAT_CONFIG.DEV_TEST_RESERVE_AMMO : COMBAT_CONFIG.PISTOL_START_RESERVE,
+      },
+      m416: {
+        mag: COMBAT_CONFIG.M416_MAG_SIZE,
+        reserve: testMode ? COMBAT_CONFIG.DEV_TEST_RESERVE_AMMO : COMBAT_CONFIG.M416_START_RESERVE,
+      },
+    };
+  }
+
+  public getTwoHandGripNodes(): TwoHandGripNodes {
+    return this.visuals.getTwoHandGripNodes();
+  }
+
+  public isWeaponUnlocked(id: WeaponId): boolean {
+    return this.unlockedWeapons.includes(id);
   }
 
   public getNearestPickupPrompt(playerFeetPos: Vector3): InteractPromptPayload | null {
-    if (this.hasPistol) return null;
+    if (COMBAT_CONFIG.DEV_TEST_WEAPONS || this.isWeaponUnlocked('pistol')) return null;
 
     const dx = COMBAT_CONFIG.STUDY_PISTOL_POS_X - playerFeetPos.x;
     const dz = COMBAT_CONFIG.STUDY_PISTOL_POS_Z - playerFeetPos.z;
@@ -130,17 +207,19 @@ export class WeaponSystem {
   }
 
   public tryCollectPickup(id: string): { collected: boolean; toastMessage: string | null } {
-    if (id !== STUDY_PISTOL_PICKUP_ID || this.hasPistol) {
+    if (id !== STUDY_PISTOL_PICKUP_ID || this.isWeaponUnlocked('pistol')) {
       return { collected: false, toastMessage: null };
     }
 
-    this.hasPistol = true;
-    this.pistolMag = COMBAT_CONFIG.PISTOL_MAG_SIZE;
-    this.pistolReserve = COMBAT_CONFIG.PISTOL_START_RESERVE;
+    this.unlockWeapon('pistol');
+    this.ammo.pistol.mag = COMBAT_CONFIG.PISTOL_MAG_SIZE;
+    this.ammo.pistol.reserve = COMBAT_CONFIG.DEV_TEST_WEAPONS
+      ? COMBAT_CONFIG.DEV_TEST_RESERVE_AMMO
+      : COMBAT_CONFIG.PISTOL_START_RESERVE;
     this.visuals.removeStudyPistolPickup();
     this.equipWeapon('pistol');
 
-    const total = this.pistolMag + this.pistolReserve;
+    const total = this.ammo.pistol.mag + this.ammo.pistol.reserve;
     return {
       collected: true,
       toastMessage: `COLLECTED: 9MM PISTOL 2X (${total} ROUNDS)`,
@@ -148,8 +227,26 @@ export class WeaponSystem {
   }
 
   public addReserveAmmo(rounds: number): void {
-    if (!this.hasPistol || rounds <= 0) return;
-    this.pistolReserve = Math.min(96, this.pistolReserve + Math.floor(rounds));
+    if (rounds <= 0) return;
+
+    // In DEV_TEST_WEAPONS mode, reserve stays fixed at 500 across all firearms
+    if (COMBAT_CONFIG.DEV_TEST_WEAPONS) {
+      this.ammo.pistol.reserve = COMBAT_CONFIG.DEV_TEST_RESERVE_AMMO;
+      this.ammo.m416.reserve = COMBAT_CONFIG.DEV_TEST_RESERVE_AMMO;
+      return;
+    }
+
+    const targetId: WeaponId | null = !WEAPON_DEFS[this.activeWeapon].isMelee
+      ? this.activeWeapon
+      : this.isWeaponUnlocked('pistol')
+        ? 'pistol'
+        : this.isWeaponUnlocked('m416')
+          ? 'm416'
+          : null;
+
+    if (!targetId) return;
+    const state = this.ammo[targetId];
+    state.reserve = Math.min(COMBAT_CONFIG.MAX_RESERVE_AMMO, state.reserve + Math.floor(rounds));
   }
 
   public resetForRespawn(): void {
@@ -158,14 +255,30 @@ export class WeaponSystem {
     this.isAiming = false;
     this.cooldownTimer = 0;
     this.bloomLevel = 0;
-    if (this.hasPistol) {
-      this.pistolMag = COMBAT_CONFIG.PISTOL_MAG_SIZE;
-      this.pistolReserve = Math.max(this.pistolReserve, COMBAT_CONFIG.PISTOL_START_RESERVE);
+
+    if (COMBAT_CONFIG.DEV_TEST_WEAPONS) {
+      this.ammo.pistol.mag = COMBAT_CONFIG.PISTOL_MAG_SIZE;
+      this.ammo.pistol.reserve = COMBAT_CONFIG.DEV_TEST_RESERVE_AMMO;
+      this.ammo.m416.mag = COMBAT_CONFIG.M416_MAG_SIZE;
+      this.ammo.m416.reserve = COMBAT_CONFIG.DEV_TEST_RESERVE_AMMO;
+      return;
+    }
+
+    if (this.isWeaponUnlocked('pistol')) {
+      this.ammo.pistol.mag = COMBAT_CONFIG.PISTOL_MAG_SIZE;
+      this.ammo.pistol.reserve = Math.max(
+        this.ammo.pistol.reserve,
+        COMBAT_CONFIG.PISTOL_START_RESERVE,
+      );
+    }
+    if (this.isWeaponUnlocked('m416')) {
+      this.ammo.m416.mag = COMBAT_CONFIG.M416_MAG_SIZE;
+      this.ammo.m416.reserve = Math.max(this.ammo.m416.reserve, COMBAT_CONFIG.M416_START_RESERVE);
     }
   }
 
   public equipWeapon(id: WeaponId): boolean {
-    if (id === 'pistol' && !this.hasPistol) return false;
+    if (!this.isWeaponUnlocked(id)) return false;
     if (this.activeWeapon === id) return true;
 
     this.activeWeapon = id;
@@ -182,33 +295,47 @@ export class WeaponSystem {
 
     if (ctx.selectSlot === 1) {
       this.equipWeapon('knife');
-    } else if (ctx.selectSlot === 2 && this.hasPistol) {
+    } else if (ctx.selectSlot === 2) {
       this.equipWeapon('pistol');
-    } else if (ctx.swapRequested && this.hasPistol) {
-      this.equipWeapon(this.activeWeapon === 'knife' ? 'pistol' : 'knife');
+    } else if (ctx.selectSlot === 3) {
+      this.equipWeapon('m416');
+    } else if (ctx.swapRequested && this.unlockedWeapons.length > 1) {
+      const next = getNextUnlockedWeapon(this.activeWeapon, this.unlockedWeapons);
+      this.equipWeapon(next);
     }
 
     const def = WEAPON_DEFS[this.activeWeapon];
+    const activeAmmo = this.ammo[this.activeWeapon];
+    const wantsFire = def.isFullAuto ? ctx.attackRequested || ctx.attackHeld : ctx.attackRequested;
+
     this.cooldownTimer = Math.max(0, this.cooldownTimer - dt);
     this.faceCameraTimer = Math.max(0, this.faceCameraTimer - dt);
-    this.bloomLevel = Math.max(0, this.bloomLevel - dt * 2.4);
+
+    // Full-auto bloom decays slowly while firing continuously and recovers quickly once trigger is released
+    const bloomDecayRate = def.isFullAuto && wantsFire && activeAmmo.mag > 0 ? 0.45 : 2.3;
+    this.bloomLevel = Math.max(0, this.bloomLevel - dt * bloomDecayRate);
 
     if (this.isReloading) {
       this.reloadTimer -= dt;
       if (this.reloadTimer <= 0) {
-        const res = calculateReloadTransfer(this.pistolMag, def.magazineSize, this.pistolReserve);
-        this.pistolMag = res.nextMag;
-        this.pistolReserve = res.nextReserve;
+        const res = calculateReloadTransfer(
+          activeAmmo.mag,
+          def.magazineSize,
+          activeAmmo.reserve,
+          COMBAT_CONFIG.DEV_TEST_WEAPONS,
+        );
+        activeAmmo.mag = res.nextMag;
+        activeAmmo.reserve = res.nextReserve;
         this.isReloading = false;
         this.reloadTimer = 0;
       }
     } else if (
       ctx.reloadRequested &&
       !def.isMelee &&
-      this.pistolMag < def.magazineSize &&
-      this.pistolReserve > 0
+      activeAmmo.mag < def.magazineSize &&
+      (COMBAT_CONFIG.DEV_TEST_WEAPONS || activeAmmo.reserve > 0)
     ) {
-      this.startReload(def);
+      this.startReload(def, activeAmmo);
     }
 
     this.isAiming = !def.isMelee && !this.isReloading && ctx.wantsAim;
@@ -217,16 +344,16 @@ export class WeaponSystem {
     let recoilYawRad = 0;
     let hitEvent: CombatHitEvent | null = null;
 
-    if (ctx.attackRequested && this.cooldownTimer <= 0 && !this.isReloading) {
+    if (wantsFire && this.cooldownTimer <= 0 && !this.isReloading) {
       if (def.isMelee) {
         hitEvent = this.performKnifeSlash(ctx, def);
-      } else if (this.pistolMag > 0) {
-        const fireRes = this.performPistolShot(ctx, def);
+      } else if (activeAmmo.mag > 0) {
+        const fireRes = this.performFirearmShot(ctx, def, activeAmmo);
         hitEvent = fireRes.hitEvent;
         recoilPitchRad = fireRes.recoilPitchRad;
         recoilYawRad = fireRes.recoilYawRad;
-      } else if (this.pistolReserve > 0) {
-        this.startReload(def);
+      } else if (COMBAT_CONFIG.DEV_TEST_WEAPONS || activeAmmo.reserve > 0) {
+        this.startReload(def, activeAmmo);
       }
     }
 
@@ -244,9 +371,14 @@ export class WeaponSystem {
     const spreadNormalized = def.isMelee ? 0 : Math.min(1, spreadRad / 0.09);
 
     return {
-      hud: this.buildHudSnapshot(def, spreadNormalized),
+      hud: this.buildHudSnapshot(def, activeAmmo, spreadNormalized),
       isAiming: this.isAiming,
-      forceFaceCamera: this.isAiming || this.faceCameraTimer > 0,
+      hasScopeOverlay: def.hasScopeOverlay,
+      aimZoomFovRad: def.aimZoomFovRad,
+      aimCameraDistance: def.aimCameraDistance,
+      gripMode: def.gripMode,
+      // Rifles always face camera forward (strafe style) so the barrel points where the player aims
+      forceFaceCamera: def.gripMode === 'twoHand' || this.isAiming || this.faceCameraTimer > 0,
       slashProgress: this.visuals.getSlashProgress(),
       recoilKick: this.visuals.getRecoilKick(),
       recoilPitchRad,
@@ -256,11 +388,21 @@ export class WeaponSystem {
   }
 
   public getHudSnapshot(): WeaponHudSnapshot {
-    return this.buildHudSnapshot(WEAPON_DEFS[this.activeWeapon], 0);
+    const def = WEAPON_DEFS[this.activeWeapon];
+    return this.buildHudSnapshot(def, this.ammo[this.activeWeapon], 0);
   }
 
-  private startReload(def: WeaponDefinition): void {
-    if (this.isReloading || this.pistolReserve <= 0 || this.pistolMag >= def.magazineSize) return;
+  private unlockWeapon(id: WeaponId): void {
+    if (this.unlockedWeapons.includes(id)) return;
+    this.unlockedWeapons.push(id);
+    this.unlockedWeapons.sort(
+      (a, b) => WEAPON_SLOT_ORDER.indexOf(a) - WEAPON_SLOT_ORDER.indexOf(b),
+    );
+  }
+
+  private startReload(def: WeaponDefinition, activeAmmo: WeaponAmmoState): void {
+    const hasReserve = COMBAT_CONFIG.DEV_TEST_WEAPONS || activeAmmo.reserve > 0;
+    if (this.isReloading || !hasReserve || activeAmmo.mag >= def.magazineSize) return;
     this.isReloading = true;
     this.reloadTimer = def.reloadSeconds;
   }
@@ -276,7 +418,6 @@ export class WeaponSystem {
 
     let closestTargetHit: CombatHitEvent | null = null;
     let bestDist = Number.POSITIVE_INFINITY;
-    const hitPointOut = new Vector3();
 
     for (const target of this.targetRegistry.getAllTargets()) {
       if (!target.isAlive()) continue;
@@ -300,14 +441,14 @@ export class WeaponSystem {
         this.scratchImpulse.set(forwardX, 0.15, forwardZ).normalize();
         const res = target.applyDamage(def.damage, center, this.scratchImpulse);
         if (res.damaged) {
-          hitPointOut.copyFrom(center);
+          this.scratchHitPoint.copyFrom(center);
           closestTargetHit = { targetId: target.id, damage: def.damage, killed: res.killed };
         }
       }
     }
 
     if (closestTargetHit) {
-      this.visuals.triggerMeleeSpark(hitPointOut);
+      this.visuals.triggerMeleeSpark(this.scratchHitPoint);
       return closestTargetHit;
     }
 
@@ -330,11 +471,12 @@ export class WeaponSystem {
     return null;
   }
 
-  private performPistolShot(
+  private performFirearmShot(
     ctx: WeaponFrameContext,
     def: WeaponDefinition,
+    activeAmmo: WeaponAmmoState,
   ): { hitEvent: CombatHitEvent | null; recoilPitchRad: number; recoilYawRad: number } {
-    this.pistolMag = Math.max(0, this.pistolMag - 1);
+    activeAmmo.mag = Math.max(0, activeAmmo.mag - 1);
     this.cooldownTimer = def.cooldownSeconds;
     this.faceCameraTimer = 0.55;
 
@@ -345,7 +487,8 @@ export class WeaponSystem {
       ctx.playerMoveSpeed,
       this.bloomLevel,
     );
-    this.bloomLevel = Math.min(1, this.bloomLevel + (this.isAiming ? 0.2 : 0.45));
+    const bloomGain = this.isAiming ? def.aimBloomPerShot : def.bloomPerShot;
+    this.bloomLevel = Math.min(1, this.bloomLevel + bloomGain);
 
     const randYaw = (Math.random() * 2 - 1) * spreadRad;
     const randPitch = (Math.random() * 2 - 1) * spreadRad;
@@ -380,9 +523,10 @@ export class WeaponSystem {
 
     const hit = this.physicsManager.raycast(this.scratchRayStart, this.scratchRayEnd);
     let hitEvent: CombatHitEvent | null = null;
+    const kickStrength = def.isFullAuto ? 0.68 : 1.0;
 
     if (hit && hit.hasHit) {
-      this.visuals.triggerPistolFire(hit.hitPointWorld, true);
+      this.visuals.triggerFirearmShot(hit.hitPointWorld, true, kickStrength);
 
       const target = this.targetRegistry.findByBody(hit.body);
       if (target && target.isAlive()) {
@@ -396,34 +540,44 @@ export class WeaponSystem {
         hit.body.applyImpulse(this.scratchImpulse, hit.hitPointWorld);
       }
     } else {
-      this.visuals.triggerPistolFire(this.scratchRayEnd, false);
+      this.visuals.triggerFirearmShot(this.scratchRayEnd, false, kickStrength);
     }
 
-    if (this.pistolMag === 0 && this.pistolReserve > 0) {
-      this.startReload(def);
+    if (activeAmmo.mag === 0 && (COMBAT_CONFIG.DEV_TEST_WEAPONS || activeAmmo.reserve > 0)) {
+      this.startReload(def, activeAmmo);
     }
 
-    const aimRecoilScale = this.isAiming ? 0.55 : 1.0;
+    const aimRecoilScale = this.isAiming ? 0.62 : 1.0;
     const recoilPitchRad = -def.recoilPitchRad * aimRecoilScale;
     const recoilYawRad = (Math.random() * 2 - 1) * def.recoilYawRad * aimRecoilScale;
 
     return { hitEvent, recoilPitchRad, recoilYawRad };
   }
 
-  private buildHudSnapshot(def: WeaponDefinition, spreadNormalized: number): WeaponHudSnapshot {
+  private buildHudSnapshot(
+    def: WeaponDefinition,
+    activeAmmo: WeaponAmmoState,
+    spreadNormalized: number,
+  ): WeaponHudSnapshot {
     const reloadProgress =
       this.isReloading && def.reloadSeconds > 0
         ? Math.max(0, Math.min(1, 1 - this.reloadTimer / def.reloadSeconds))
         : 0;
 
+    const nextId = getNextUnlockedWeapon(this.activeWeapon, this.unlockedWeapons);
+    const nextWeaponLabel = this.unlockedWeapons.length > 1 ? WEAPON_DEFS[nextId].shortLabel : null;
+
     return {
       activeWeapon: this.activeWeapon,
       weaponName: def.displayName,
-      hasPistol: this.hasPistol,
+      unlockedWeapons: [...this.unlockedWeapons],
+      nextWeaponLabel,
+      hasPistol: this.isWeaponUnlocked('pistol'),
       isMelee: def.isMelee,
-      ammoInMag: def.isMelee ? 0 : this.pistolMag,
+      hasScopeOverlay: def.hasScopeOverlay,
+      ammoInMag: def.isMelee ? 0 : activeAmmo.mag,
       magazineSize: def.magazineSize,
-      reserveAmmo: def.isMelee ? 0 : this.pistolReserve,
+      reserveAmmo: def.isMelee ? 0 : activeAmmo.reserve,
       isReloading: this.isReloading,
       reloadProgress,
       isAiming: this.isAiming,
