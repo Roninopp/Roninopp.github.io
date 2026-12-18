@@ -1,5 +1,6 @@
 import type { GraphicsQuality } from '../config/graphicsPresets';
 import type { CombatHitEvent, WeaponHudSnapshot } from '../weapons/weaponTypes';
+import type { ZombieDirectorHudSnapshot } from '../zombies/zombieTypes';
 
 export type PlayerLocomotionState =
   | 'idle'
@@ -56,10 +57,14 @@ export interface GameEventMap {
   'player:vitals': PlayerVitalsSnapshot;
   'player:state': { state: PlayerLocomotionState };
   'player:flashlight': { enabled: boolean };
+  'player:damaged': { amount: number };
+  'player:died': { kills: number };
+  'player:respawn': undefined;
   'world:zone': { zone: WorldZoneName };
   'interact:prompt': InteractPromptPayload | null;
   'combat:weapon': WeaponHudSnapshot;
   'combat:hit': CombatHitEvent;
   'combat:toast': { message: string };
+  'zombies:hud': ZombieDirectorHudSnapshot;
   'physics:spawnTestBody': undefined;
 }
