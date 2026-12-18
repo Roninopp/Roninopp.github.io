@@ -1,3 +1,5 @@
+import type { WeaponId } from './weaponTypes';
+
 export interface MeleeArcInput {
   attackerX: number;
   attackerZ: number;
@@ -40,15 +42,26 @@ export function isTargetInMeleeArc(input: MeleeArcInput): { hit: boolean; distan
 
 /**
  * Computes how many rounds move from reserve into the active magazine on reload completion.
+ * When infiniteReserve is true (DEV_TEST_WEAPONS mode), the magazine refills while reserve stays unchanged.
  */
 export function calculateReloadTransfer(
   ammoInMag: number,
   magazineSize: number,
   reserveAmmo: number,
+  infiniteReserve = false,
 ): { nextMag: number; nextReserve: number; transferred: number } {
   const safeMag = Math.max(0, Math.min(magazineSize, Math.floor(ammoInMag)));
   const safeReserve = Math.max(0, Math.floor(reserveAmmo));
   const needed = Math.max(0, magazineSize - safeMag);
+
+  if (infiniteReserve) {
+    return {
+      nextMag: safeMag + needed,
+      nextReserve: safeReserve,
+      transferred: needed,
+    };
+  }
+
   const transferred = Math.min(needed, safeReserve);
 
   return {
@@ -56,6 +69,23 @@ export function calculateReloadTransfer(
     nextReserve: safeReserve - transferred,
     transferred,
   };
+}
+
+/**
+ * Cycles to the next unlocked weapon in order (wrapping around to the first slot).
+ */
+export function getNextUnlockedWeapon(
+  current: WeaponId,
+  unlocked: readonly WeaponId[],
+): WeaponId {
+  if (unlocked.length <= 1) {
+    return current;
+  }
+  const idx = unlocked.indexOf(current);
+  if (idx === -1) {
+    return unlocked[0];
+  }
+  return unlocked[(idx + 1) % unlocked.length];
 }
 
 /**
