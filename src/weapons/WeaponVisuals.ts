@@ -11,18 +11,32 @@ import type { WeaponId } from './weaponTypes';
 
 const CHARACTER_MAX_LIGHTS = 6;
 
+export interface TwoHandGripNodes {
+  gripPoint: TransformNode;
+  foregripPoint: TransformNode;
+}
+
 /**
- * Hand-anchored third-person weapon meshes (Survival Knife & 9mm Pistol),
- * collectible Back Study pickup visual, and zero-light tracer/flash/spark FX.
- * Arm slash swing and aim/recoil posture are driven by CharacterAvatar's right-arm bones.
+ * Hand-anchored third-person weapon meshes (Survival Knife, 9mm Pistol, and M416 Rifle),
+ * collectible Back Study pickup visual, and zero-light pooled tracer/flash/spark FX.
+ * Built with isolated model containers and named grip/foregrip/muzzle TransformNodes so
+ * procedural meshes can later be swapped for GLB models without changing weapon logic.
  */
 export class WeaponVisuals {
   private readonly weaponRoot: TransformNode;
   private readonly knifeNode: TransformNode;
   private readonly pistolNode: TransformNode;
-  private readonly muzzlePoint: TransformNode;
-  private readonly muzzleFlashMesh: Mesh;
+  private readonly pistolMuzzlePoint: TransformNode;
 
+  // M416 Assault Rifle hierarchy (GLB-swappable model container + hand/muzzle attachment points)
+  private readonly m416Node: TransformNode;
+  private readonly m416ModelRoot: TransformNode;
+  private readonly m416GripPoint: TransformNode;
+  private readonly m416ForegripPoint: TransformNode;
+  private readonly m416MuzzlePoint: TransformNode;
+
+  private activeMuzzlePoint: TransformNode;
+  private readonly muzzleFlashMesh: Mesh;
   private readonly tracerMesh: Mesh;
   private readonly impactSparkMesh: Mesh;
 
@@ -32,11 +46,13 @@ export class WeaponVisuals {
 
   private slashTimer = 0;
   private readonly slashDuration = 0.32;
-  private pistolRecoilKick = 0;
+  private recoilKick = 0;
   private muzzleFlashTimer = 0;
   private tracerTimer = 0;
   private sparkTimer = 0;
 
+  // Scratch vectors eliminate per-shot allocations even at 700 rpm full-auto
+  private readonly scratchMuzzlePos = new Vector3();
   private readonly scratchMid = new Vector3();
   private readonly scratchDir = new Vector3();
   private readonly scratchTarget = new Vector3();
@@ -57,11 +73,22 @@ export class WeaponVisuals {
     gunmetalMat.metallic = 0.8;
     gunmetalMat.maxSimultaneousLights = CHARACTER_MAX_LIGHTS;
 
+    const polymerMat = new PBRMaterial('weaponPolymerMat', scene);
+    polymerMat.albedoColor = new Color3(0.14, 0.15, 0.17);
+    polymerMat.roughness = 0.72;
+    polymerMat.metallic = 0.18;
+    polymerMat.maxSimultaneousLights = CHARACTER_MAX_LIGHTS;
+
     const gripMat = new PBRMaterial('weaponGripMat', scene);
     gripMat.albedoColor = new Color3(0.16, 0.13, 0.11);
     gripMat.roughness = 0.88;
     gripMat.metallic = 0.08;
     gripMat.maxSimultaneousLights = CHARACTER_MAX_LIGHTS;
+
+    const redDotMat = new StandardMaterial('redDotEmissiveMat', scene);
+    redDotMat.disableLighting = true;
+    redDotMat.emissiveColor = new Color3(1.0, 0.2, 0.16);
+    redDotMat.freeze();
 
     // 1. Survival Knife — grip centered at (0,0,0) directly inside the palm
     this.knifeNode = new TransformNode('survivalKnifeNode', scene);
@@ -133,11 +160,33 @@ export class WeaponVisuals {
     pistolScope.material = gunmetalMat;
     pistolScope.isPickable = false;
 
-    this.muzzlePoint = new TransformNode('pistolMuzzlePoint', scene);
-    this.muzzlePoint.parent = this.pistolNode;
-    this.muzzlePoint.position.set(0, 0.058, 0.22);
+    this.pistolMuzzlePoint = new TransformNode('pistolMuzzlePoint', scene);
+    this.pistolMuzzlePoint.parent = this.pistolNode;
+    this.pistolMuzzlePoint.position.set(0, 0.058, 0.22);
 
-    // Zero-light emissive muzzle flash mesh (never impacts world 5-light budget)
+    // 3. M416 Assault Rifle — gripPoint at (0,0,0), foregripPoint under handguard, muzzle at flash hider
+    this.m416Node = new TransformNode('m416RifleNode', scene);
+    this.m416Node.parent = this.weaponRoot;
+
+    this.m416ModelRoot = new TransformNode('m416ModelRoot', scene);
+    this.m416ModelRoot.parent = this.m416Node;
+
+    this.m416GripPoint = new TransformNode('gripPoint', scene);
+    this.m416GripPoint.parent = this.m416Node;
+    this.m416GripPoint.position.set(0, -0.005, 0);
+
+    this.m416ForegripPoint = new TransformNode('foregripPoint', scene);
+    this.m416ForegripPoint.parent = this.m416Node;
+    this.m416ForegripPoint.position.set(-0.02, 0.032, 0.23);
+
+    this.m416MuzzlePoint = new TransformNode('m416MuzzlePoint', scene);
+    this.m416MuzzlePoint.parent = this.m416Node;
+    this.m416MuzzlePoint.position.set(0, 0.072, 0.67);
+
+    this.buildProceduralM416Meshes(scene, this.m416ModelRoot, gunmetalMat, polymerMat, gripMat, redDotMat);
+    this.activeMuzzlePoint = this.pistolMuzzlePoint;
+
+    // Zero-light pooled emissive muzzle flash mesh (never impacts world 5-light budget)
     const flashMat = new StandardMaterial('muzzleFlashMat', scene);
     flashMat.disableLighting = true;
     flashMat.emissiveColor = new Color3(1.0, 0.84, 0.42);
@@ -146,17 +195,17 @@ export class WeaponVisuals {
     flashMat.freeze();
 
     this.muzzleFlashMesh = MeshBuilder.CreatePolyhedron(
-      'pistolMuzzleFlash',
+      'weaponMuzzleFlash',
       { type: 0, size: 0.075 },
       scene,
     );
-    this.muzzleFlashMesh.parent = this.muzzlePoint;
+    this.muzzleFlashMesh.parent = this.activeMuzzlePoint;
     this.muzzleFlashMesh.scaling.set(0.85, 0.85, 2.2);
     this.muzzleFlashMesh.material = flashMat;
     this.muzzleFlashMesh.isPickable = false;
     this.muzzleFlashMesh.isVisible = false;
 
-    // 3. Pooled Bullet Tracer & Impact Spark
+    // 4. Pooled Bullet Tracer & Impact Spark (zero per-shot allocations)
     const tracerMat = new StandardMaterial('bulletTracerMat', scene);
     tracerMat.disableLighting = true;
     tracerMat.emissiveColor = new Color3(1.0, 0.92, 0.62);
@@ -189,15 +238,35 @@ export class WeaponVisuals {
     this.impactSparkMesh.isPickable = false;
     this.impactSparkMesh.isVisible = false;
 
-    // 4. Collectible 9mm Pistol sitting on the Back Study Desk inside the Abandoned House
-    this.createStudyPistolPickup(scene, gunmetalMat, gripMat);
+    // 5. Collectible 9mm Pistol sitting on the Back Study Desk (skipped in DEV_TEST_WEAPONS mode)
+    if (!COMBAT_CONFIG.DEV_TEST_WEAPONS) {
+      this.createStudyPistolPickup(scene, gunmetalMat, gripMat);
+    }
+
     this.setEquippedWeapon('knife');
+  }
+
+  public getTwoHandGripNodes(): TwoHandGripNodes {
+    return {
+      gripPoint: this.m416GripPoint,
+      foregripPoint: this.m416ForegripPoint,
+    };
   }
 
   public setEquippedWeapon(id: WeaponId): void {
     this.knifeNode.setEnabled(id === 'knife');
     this.pistolNode.setEnabled(id === 'pistol');
-    if (id !== 'pistol') {
+    this.m416Node.setEnabled(id === 'm416');
+
+    if (id === 'm416') {
+      this.activeMuzzlePoint = this.m416MuzzlePoint;
+      this.muzzleFlashMesh.parent = this.m416MuzzlePoint;
+      this.muzzleFlashMesh.scaling.set(1.05, 1.05, 2.7);
+    } else if (id === 'pistol') {
+      this.activeMuzzlePoint = this.pistolMuzzlePoint;
+      this.muzzleFlashMesh.parent = this.pistolMuzzlePoint;
+      this.muzzleFlashMesh.scaling.set(0.85, 0.85, 2.2);
+    } else {
       this.muzzleFlashMesh.isVisible = false;
     }
   }
@@ -212,28 +281,32 @@ export class WeaponVisuals {
   }
 
   public getRecoilKick(): number {
-    return this.pistolRecoilKick;
+    return this.recoilKick;
   }
 
-  public triggerPistolFire(hitPoint: Vector3, showSpark: boolean): void {
-    this.pistolRecoilKick = 1.0;
-    this.muzzleFlashTimer = 0.048;
+  /**
+   * Fires pooled muzzle flash, tracer beam, and impact spark from the active firearm's muzzle.
+   * Performs zero heap allocations per shot for 700 rpm mobile performance.
+   */
+  public triggerFirearmShot(hitPoint: Vector3, showSpark: boolean, kickStrength = 1.0): void {
+    this.recoilKick = Math.min(1.0, Math.max(this.recoilKick * 0.45 + kickStrength, kickStrength));
+    this.muzzleFlashTimer = 0.042;
     this.muzzleFlashMesh.isVisible = true;
     this.muzzleFlashMesh.rotation.z = Math.random() * Math.PI * 2;
 
-    this.muzzlePoint.computeWorldMatrix(true);
-    const start = this.muzzlePoint.getAbsolutePosition();
+    this.activeMuzzlePoint.computeWorldMatrix(true);
+    this.scratchMuzzlePos.copyFrom(this.activeMuzzlePoint.getAbsolutePosition());
 
-    this.scratchDir.copyFrom(hitPoint).subtractInPlace(start);
+    this.scratchDir.copyFrom(hitPoint).subtractInPlace(this.scratchMuzzlePos);
     const length = Math.max(0.2, this.scratchDir.length());
-    Vector3.LerpToRef(start, hitPoint, 0.5, this.scratchMid);
+    Vector3.LerpToRef(this.scratchMuzzlePos, hitPoint, 0.5, this.scratchMid);
 
     this.tracerMesh.position.copyFrom(this.scratchMid);
     this.tracerMesh.scaling.set(1, 1, length);
     this.scratchTarget.copyFrom(hitPoint);
     this.tracerMesh.lookAt(this.scratchTarget);
     this.tracerMesh.isVisible = true;
-    this.tracerTimer = 0.055;
+    this.tracerTimer = 0.045;
 
     if (showSpark) {
       this.impactSparkMesh.position.copyFrom(hitPoint);
@@ -244,7 +317,7 @@ export class WeaponVisuals {
       );
       this.impactSparkMesh.scaling.setAll(1.0);
       this.impactSparkMesh.isVisible = true;
-      this.sparkTimer = 0.095;
+      this.sparkTimer = 0.085;
     }
   }
 
@@ -272,10 +345,10 @@ export class WeaponVisuals {
       this.knifeNode.rotation.z += (0 - this.knifeNode.rotation.z) * (1 - Math.exp(-14 * dt));
     }
 
-    // 2. Subtle in-hand pistol slide/wrist recoil kick (arm bone pose drives main aim/recoil/reload)
-    this.pistolRecoilKick = Math.max(0, this.pistolRecoilKick - dt * 8.5);
-    this.pistolNode.rotation.x = -this.pistolRecoilKick * 0.14;
-    this.pistolNode.position.z = -this.pistolRecoilKick * 0.025;
+    // 2. Decay recoil kick smoothly (drives both in-hand pistol kick and full-rifle shoulder kick)
+    this.recoilKick = Math.max(0, this.recoilKick - dt * 9.0);
+    this.pistolNode.rotation.x = -this.recoilKick * 0.14;
+    this.pistolNode.position.z = -this.recoilKick * 0.025;
 
     // 3. Muzzle flash, tracer & impact spark decay
     if (this.muzzleFlashTimer > 0) {
@@ -308,6 +381,98 @@ export class WeaponVisuals {
       const pulse = 0.92 + Math.sin(this.pickupTime * 3.4) * 0.1;
       this.pickupGlowRing.scaling.set(pulse, 1, pulse);
     }
+  }
+
+  /**
+   * Builds procedural M416 geometry inside `modelRoot` so it can be replaced cleanly with a GLB later.
+   */
+  private buildProceduralM416Meshes(
+    scene: Scene,
+    modelRoot: TransformNode,
+    gunmetalMat: PBRMaterial,
+    polymerMat: PBRMaterial,
+    gripMat: PBRMaterial,
+    redDotMat: StandardMaterial,
+  ): void {
+    const addBox = (
+      name: string,
+      w: number,
+      h: number,
+      d: number,
+      x: number,
+      y: number,
+      z: number,
+      mat: PBRMaterial | StandardMaterial,
+      rotX = 0,
+    ): Mesh => {
+      const m = MeshBuilder.CreateBox(name, { width: w, height: h, depth: d }, scene);
+      m.parent = modelRoot;
+      m.position.set(x, y, z);
+      if (rotX !== 0) m.rotation.x = rotX;
+      m.material = mat;
+      m.isPickable = false;
+      return m;
+    };
+
+    // Pistol grip centered around (0, 0, 0) for right-hand palm alignment
+    addBox('m416PistolGrip', 0.038, 0.115, 0.052, 0, -0.015, -0.008, gripMat, -0.26);
+
+    // Lower & upper receiver body
+    addBox('m416Receiver', 0.048, 0.078, 0.24, 0, 0.068, 0.06, gunmetalMat);
+    addBox('m416TopRail', 0.032, 0.014, 0.44, 0, 0.112, 0.16, polymerMat);
+
+    // Quad-rail handguard (foregripPoint rests beneath this section)
+    addBox('m416Handguard', 0.052, 0.064, 0.24, 0, 0.072, 0.29, polymerMat);
+    addBox('m416AngledForegrip', 0.034, 0.042, 0.075, 0, 0.025, 0.24, gripMat, 0.22);
+
+    // Free-float barrel + flash hider
+    const barrel = MeshBuilder.CreateCylinder(
+      'm416Barrel',
+      { diameter: 0.022, height: 0.22, tessellation: 8 },
+      scene,
+    );
+    barrel.parent = modelRoot;
+    barrel.position.set(0, 0.072, 0.51);
+    barrel.rotation.x = Math.PI * 0.5;
+    barrel.material = gunmetalMat;
+    barrel.isPickable = false;
+
+    const flashHider = MeshBuilder.CreateCylinder(
+      'm416FlashHider',
+      { diameter: 0.03, height: 0.055, tessellation: 8 },
+      scene,
+    );
+    flashHider.parent = modelRoot;
+    flashHider.position.set(0, 0.072, 0.635);
+    flashHider.rotation.x = Math.PI * 0.5;
+    flashHider.material = gunmetalMat;
+    flashHider.isPickable = false;
+
+    // Buffer tube + collapsible tactical buttstock resting against right shoulder
+    const bufferTube = MeshBuilder.CreateCylinder(
+      'm416BufferTube',
+      { diameter: 0.032, height: 0.2, tessellation: 8 },
+      scene,
+    );
+    bufferTube.parent = modelRoot;
+    bufferTube.position.set(0, 0.076, -0.15);
+    bufferTube.rotation.x = Math.PI * 0.5;
+    bufferTube.material = gunmetalMat;
+    bufferTube.isPickable = false;
+
+    addBox('m416StockBody', 0.042, 0.105, 0.135, 0, 0.048, -0.215, polymerMat);
+    addBox('m416StockButtpad', 0.046, 0.12, 0.024, 0, 0.045, -0.285, gripMat);
+
+    // Curved 30-round 5.56 STANAG magazine (two angled segments)
+    addBox('m416MagUpper', 0.032, 0.1, 0.068, 0, -0.015, 0.115, polymerMat, 0.12);
+    addBox('m416MagLower', 0.032, 0.095, 0.066, 0, -0.098, 0.136, polymerMat, 0.3);
+
+    // Reflex red-dot sight on top rail
+    addBox('m416OpticMount', 0.038, 0.02, 0.065, 0, 0.128, 0.055, gunmetalMat);
+    addBox('m416OpticFrameL', 0.008, 0.042, 0.055, -0.02, 0.155, 0.055, polymerMat);
+    addBox('m416OpticFrameR', 0.008, 0.042, 0.055, 0.02, 0.155, 0.055, polymerMat);
+    addBox('m416OpticFrameTop', 0.048, 0.008, 0.055, 0, 0.175, 0.055, polymerMat);
+    addBox('m416OpticRedDot', 0.006, 0.006, 0.006, 0, 0.154, 0.055, redDotMat);
   }
 
   private createStudyPistolPickup(
