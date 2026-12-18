@@ -107,6 +107,10 @@ export class WorldManager {
     return this.currentZone;
   }
 
+  public isFrontDoorOpen(): boolean {
+    return this.houseBuilder.isFrontDoorOpen();
+  }
+
   public getNearestInteractPrompt(playerFeetPos: Vector3): InteractPromptPayload | null {
     return this.houseBuilder.getNearestInteractPrompt(playerFeetPos);
   }
@@ -384,3 +388,4 @@ export class WorldManager {
     this.atmosphere.dispose();
   }
 }
+
