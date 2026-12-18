@@ -60,6 +60,7 @@ export class HudController {
   private readonly zoneBadge = requireEl<HTMLSpanElement>('zone-badge');
 
   private readonly combatReticle = requireEl<HTMLDivElement>('combat-reticle');
+  private readonly scopeOverlay = requireEl<HTMLDivElement>('scope-overlay');
   private readonly hitMarker = requireEl<HTMLDivElement>('hit-marker');
   private readonly weaponPanel = requireEl<HTMLDivElement>('weapon-panel');
   private readonly weaponName = requireEl<HTMLSpanElement>('weapon-name');
@@ -207,6 +208,9 @@ export class HudController {
       this.reloadTrack.classList.add('hidden');
     }
 
+    const showScope = !w.isMelee && w.isAiming;
+    this.scopeOverlay.classList.toggle('hidden', !showScope);
+    this.combatReticle.classList.toggle('hidden', showScope);
     this.combatReticle.classList.toggle('melee', w.isMelee);
     this.combatReticle.classList.toggle('aiming', w.isAiming);
     const spreadPx = Math.round(6 + w.spreadNormalized * 16);
