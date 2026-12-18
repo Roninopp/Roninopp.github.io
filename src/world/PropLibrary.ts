@@ -323,7 +323,8 @@ export class PropLibrary {
     }
 
     if (mat instanceof PBRMaterial) {
-      const isEmissive = mat.emissiveColor && mat.emissiveColor.lengthSquared() > 0.05;
+      const ec = mat.emissiveColor;
+      const isEmissive = Boolean(ec) && ec.r * ec.r + ec.g * ec.g + ec.b * ec.b > 0.05;
       if (!isEmissive) {
         mat.albedoColor = mat.albedoColor.multiply(new Color3(0.42, 0.47, 0.56));
       }
