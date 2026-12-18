@@ -436,6 +436,11 @@ export class AbandonedHouseBuilder {
     };
   }
 
+  public isFrontDoorOpen(): boolean {
+    const front = this.doors.find((d) => d.id === 'house_front_door');
+    return front?.isOpen ?? false;
+  }
+
   public triggerInteract(id: string): boolean {
     const door = this.doors.find((d) => d.id === id);
     if (!door) return false;
