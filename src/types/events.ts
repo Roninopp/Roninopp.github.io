@@ -1,4 +1,5 @@
 import type { GraphicsQuality } from '../config/graphicsPresets';
+import type { VehicleHudSnapshot } from '../vehicles/vehicleTypes';
 import type { CombatHitEvent, WeaponHudSnapshot } from '../weapons/weaponTypes';
 import type { ZombieDirectorHudSnapshot } from '../zombies/zombieTypes';
 
@@ -66,5 +67,6 @@ export interface GameEventMap {
   'combat:hit': CombatHitEvent;
   'combat:toast': { message: string };
   'zombies:hud': ZombieDirectorHudSnapshot;
+  'vehicle:hud': VehicleHudSnapshot;
   'physics:spawnTestBody': undefined;
 }
