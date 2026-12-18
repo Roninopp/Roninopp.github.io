@@ -73,6 +73,8 @@ export interface WeaponStepResult {
   hud: WeaponHudSnapshot;
   isAiming: boolean;
   forceFaceCamera: boolean;
+  slashProgress: number;
+  recoilKick: number;
   recoilPitchRad: number;
   recoilYawRad: number;
   hitEvent: CombatHitEvent | null;
@@ -141,7 +143,7 @@ export class WeaponSystem {
     const total = this.pistolMag + this.pistolReserve;
     return {
       collected: true,
-      toastMessage: `COLLECTED: 9MM PISTOL (${total} ROUNDS)`,
+      toastMessage: `COLLECTED: 9MM PISTOL 2X (${total} ROUNDS)`,
     };
   }
 
@@ -174,7 +176,6 @@ export class WeaponSystem {
     this.faceCameraTimer = Math.max(0, this.faceCameraTimer - dt);
     this.bloomLevel = Math.max(0, this.bloomLevel - dt * 2.4);
 
-    // Reload tick
     if (this.isReloading) {
       this.reloadTimer -= dt;
       if (this.reloadTimer <= 0) {
@@ -229,6 +230,8 @@ export class WeaponSystem {
       hud: this.buildHudSnapshot(def, spreadNormalized),
       isAiming: this.isAiming,
       forceFaceCamera: this.isAiming || this.faceCameraTimer > 0,
+      slashProgress: this.visuals.getSlashProgress(),
+      recoilKick: this.visuals.getRecoilKick(),
       recoilPitchRad,
       recoilYawRad,
       hitEvent,
@@ -247,14 +250,13 @@ export class WeaponSystem {
 
   private performKnifeSlash(ctx: WeaponFrameContext, def: WeaponDefinition): CombatHitEvent | null {
     this.cooldownTimer = def.cooldownSeconds;
-    this.faceCameraTimer = 0.38;
+    this.faceCameraTimer = 0.42;
     ctx.vitals.drainStamina(def.staminaCost);
     this.visuals.triggerKnifeSlash();
 
     const forwardX = Math.sin(ctx.cameraYaw);
     const forwardZ = Math.cos(ctx.cameraYaw);
 
-    // 1. Check all registered damageable targets in forward melee arc
     let closestTargetHit: CombatHitEvent | null = null;
     let bestDist = Number.POSITIVE_INFINITY;
     const hitPointOut = new Vector3();
@@ -292,12 +294,7 @@ export class WeaponSystem {
       return closestTargetHit;
     }
 
-    // 2. Fallback short Havok raycast so slashing physics crates or metal surfaces gives tactile feedback
-    this.scratchRayStart.set(
-      ctx.playerFeetPos.x,
-      ctx.playerFeetPos.y + 1.15,
-      ctx.playerFeetPos.z,
-    );
+    this.scratchRayStart.set(ctx.playerFeetPos.x, ctx.playerFeetPos.y + 1.15, ctx.playerFeetPos.z);
     this.scratchRayEnd.set(
       this.scratchRayStart.x + forwardX * def.rangeMeters,
       this.scratchRayStart.y - 0.12,
@@ -331,9 +328,8 @@ export class WeaponSystem {
       ctx.playerMoveSpeed,
       this.bloomLevel,
     );
-    this.bloomLevel = Math.min(1, this.bloomLevel + (this.isAiming ? 0.28 : 0.45));
+    this.bloomLevel = Math.min(1, this.bloomLevel + (this.isAiming ? 0.2 : 0.45));
 
-    // Random angular offset inside spread cone around camera center crosshair
     const randYaw = (Math.random() * 2 - 1) * spreadRad;
     const randPitch = (Math.random() * 2 - 1) * spreadRad;
     this.scratchShotDir
@@ -345,7 +341,6 @@ export class WeaponSystem {
       )
       .normalize();
 
-    // Start ray slightly past the camera-to-player plane so shots never hit geometry behind the survivor
     const camToPlayer = Math.hypot(
       ctx.playerFeetPos.x - ctx.cameraPosition.x,
       ctx.playerFeetPos.z - ctx.cameraPosition.z,
@@ -379,9 +374,7 @@ export class WeaponSystem {
           hitEvent = { targetId: target.id, damage: def.damage, killed: res.killed };
         }
       } else if (hit.body && hit.body.getMotionType() === PhysicsMotionType.DYNAMIC) {
-        this.scratchImpulse
-          .copyFrom(this.scratchShotDir)
-          .scaleInPlace(def.physicsImpulse);
+        this.scratchImpulse.copyFrom(this.scratchShotDir).scaleInPlace(def.physicsImpulse);
         this.scratchImpulse.y += 1.6;
         hit.body.applyImpulse(this.scratchImpulse, hit.hitPointWorld);
       }
@@ -389,12 +382,11 @@ export class WeaponSystem {
       this.visuals.triggerPistolFire(this.scratchRayEnd, false);
     }
 
-    // Auto-start reload when emptying the last round with reserve ammo left
     if (this.pistolMag === 0 && this.pistolReserve > 0) {
       this.startReload(def);
     }
 
-    const aimRecoilScale = this.isAiming ? 0.7 : 1.0;
+    const aimRecoilScale = this.isAiming ? 0.55 : 1.0;
     const recoilPitchRad = -def.recoilPitchRad * aimRecoilScale;
     const recoilYawRad = (Math.random() * 2 - 1) * def.recoilYawRad * aimRecoilScale;
 
